@@ -1,37 +1,131 @@
 `timescale 1ns / 1ps
 
 module TransferEngine (
-    input logic clk, rst,
-    input logic load_weight, load_input, write_tile,
+
+    input  logic clk, rst, // MIG ui_clk domain
+    input  logic engine_clk, engine_rst,
+
+    // Top Level Inputs/Outputs to other Control
+    // LayerController read descriptor: hold stable through acknowledgment.
+    input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
+    input  logic [27:0] byte_count, // Positive, in range; weights in 8-byte words, up to 72 KiB
+
+    // LayerController requests and completion
+    input  logic load_weight, load_input, write_tile,
     output logic weight_load_done, input_load_done, tile_write_done,
 
-    // Interface to the transfer datapath. Completion applies to the active operation.
+    //-------------------------------------------//
+
+    // Transfer Engine Control Signals
     output logic loading_weights, loading_inputs, writing_tile,
-    input logic transfer_complete
+    input  logic transfer_complete, // Tile write completion
+
+    // MIG read command (ui_clk)
+    input  logic init_calib_complete, app_rdy,
+    output logic app_en,
+    output logic [2:0] app_cmd,
+    output logic [26:0] app_addr,
+
+    // MIG read response (ui_clk)
+    input  logic app_rd_data_valid,
+    input  logic [127:0] app_rd_data,
+
+    // Weight BRAM write port (engine_clk)
+    output logic weight_wr_en,
+    output logic [13:0] weight_wr_addr,
+    output logic [63:0] weight_wr_data,
+
+    // Input row writer (engine_clk)
+    input  logic row_ready, tile_inputs_ready,
+    output logic row_valid, row_last,
+    output logic [4:0] row_bytes,
+    output logic [127:0] row_data
 );
-    typedef enum logic [1:0] {IDLE, LOAD_WEIGHT, LOAD_INPUT, WRITE_TILE} state_t;
+    typedef enum logic [2:0] {
+        IDLE, LOAD_WEIGHT, LOAD_INPUT, WRITE_TILE,
+        ACK_WEIGHT, ACK_INPUT, ACK_WRITE
+    } state_t;
     state_t state;
 
-    assign loading_weights = !rst && state == LOAD_WEIGHT;
-    assign loading_inputs = !rst && state == LOAD_INPUT;
-    assign writing_tile = !rst && state == WRITE_TILE;
-    assign weight_load_done = loading_weights && transfer_complete;
-    assign input_load_done = loading_inputs && transfer_complete;
-    assign tile_write_done = writing_tile && transfer_complete;
+    // clk is MIG ui_clk. The source holds each request until completion.
+    (* ASYNC_REG = "TRUE" *) logic [2:0] req_meta, req_sync;
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            req_meta <= 0;
+            req_sync <= 0;
+        end else begin
+            req_meta <= {load_weight, load_input, write_tile};
+            req_sync <= req_meta;
+        end
+    end
+
+    wire read_start = !rst && state == IDLE && (|req_sync[2:1]);
+    wire read_done;
+    MIG_read reader (
+        .ui_clk(clk), .start(read_start), .is_weight(req_sync[2]),
+        .done(read_done), .*
+    );
+
+    // Output Function Logic Based on States
+    assign loading_weights = !rst && (state == LOAD_WEIGHT);
+    assign loading_inputs = !rst && (state == LOAD_INPUT);
+    assign writing_tile = !rst && (state == WRITE_TILE);
 
     always_ff @(posedge clk) begin
-        if (rst) state <= IDLE;
-        else begin
-            case (state)
+        if (rst) begin
+            state <= IDLE;
+            weight_load_done <= 0;
+            input_load_done <= 0;
+            tile_write_done <= 0;
+        end else begin
+            case (state) // each case is a distinct command rather than a unified state machine
                 IDLE: begin
                     // state transitions
-                    if (load_weight) state <= LOAD_WEIGHT;
-                    else if (load_input) state <= LOAD_INPUT;
-                    else if (write_tile) state <= WRITE_TILE;
+                    if (req_sync[2]) state <= LOAD_WEIGHT;
+                    else if (req_sync[1]) state <= LOAD_INPUT;
+                    else if (req_sync[0]) state <= WRITE_TILE;
                 end
-                LOAD_WEIGHT, LOAD_INPUT, WRITE_TILE: begin
+                LOAD_WEIGHT: begin
+                    // data path
+                    if (read_done) weight_load_done <= 1;
+
                     // state transitions
-                    if (transfer_complete) state <= IDLE;
+                    if (read_done) state <= ACK_WEIGHT;
+                end
+                LOAD_INPUT: begin
+                    // data path
+                    if (read_done) input_load_done <= 1;
+
+                    // state transitions
+                    if (read_done) state <= ACK_INPUT;
+                end
+                WRITE_TILE: begin
+                    // data path
+                    if (transfer_complete) tile_write_done <= 1;
+
+                    // state transitions
+                    if (transfer_complete) state <= ACK_WRITE;
+                end
+                ACK_WEIGHT: begin
+                    // data path
+                    if (!req_sync[2]) weight_load_done <= 0;
+
+                    // state transitions
+                    if (!req_sync[2]) state <= IDLE;
+                end
+                ACK_INPUT: begin
+                    // data path
+                    if (!req_sync[1]) input_load_done <= 0;
+
+                    // state transitions
+                    if (!req_sync[1]) state <= IDLE;
+                end
+                ACK_WRITE: begin
+                    // data path
+                    if (!req_sync[0]) tile_write_done <= 0;
+
+                    // state transitions
+                    if (!req_sync[0]) state <= IDLE;
                 end
             endcase
         end

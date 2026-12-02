@@ -21,7 +21,21 @@ module LayerController (
     output logic tile_out_ack,
     output logic layer_done,
     output logic load_weight, load_input, write_tile,
-    input logic weight_load_done, input_load_done, tile_write_done
+    input logic weight_load_done, input_load_done, tile_write_done,
+
+    // A allocates aligned, safe input/output subranges in the feature-map reservation.
+    input logic first_layer,
+    input logic [26:0] input_map_base, output_map_base,
+
+    // Row-loader query: a plane and image row select one aligned DDR read.
+    input logic [10:0] input_channel,
+    input logic [8:0] input_row,
+    output logic [26:0] input_row_byte,
+    output logic [27:0] input_row_bytes,
+
+    // MIG_write descriptor for the current unpooled convolution tile.
+    output logic [26:0] first_byte, channel_stride,
+    output logic [3:0] positions, filters
 
     //-------------------------------------------//
 
@@ -48,13 +62,50 @@ module LayerController (
     logic [3:0] rows, cols;
     logic [13:0] k;
 
+    localparam logic [26:0] IMAGE_BASE = 27'h1000000;
+
+    // One INT8 per x position. Widen before rounding (511 rounds to 512).
+    function automatic logic [9:0] padded_width(input logic [8:0] width);
+        return ({1'b0, width} + 10'd15) & 10'h3f0;
+    endfunction
+
+    logic [26:0] input_base, input_plane_bytes;
+    logic [9:0] input_stride, output_stride;
+    logic [26:0] group_base, output_row_base;
+
+    assign input_row_byte = input_base + input_channel * input_plane_bytes
+                                       + input_row * input_stride;
+    assign input_row_bytes = {18'd0, input_stride};
+    assign positions = rows;
+    assign filters = cols;
+
+    // Completion levels return from the ui_clk domain.
+    (* ASYNC_REG = "TRUE" *) logic [2:0] done_meta, done_sync;
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            done_meta <= 0;
+            done_sync <= 0;
+        end else begin
+            done_meta <= {weight_load_done, input_load_done, tile_write_done};
+            done_sync <= done_meta;
+        end
+    end
+
     // Output Function Logic Based on States
     assign tile_start = !rst && (state == START_TILE);
-    assign tile_out_ack = !rst && (state == WRITE_TILE) && tile_write_done;
+    assign tile_out_ack = !rst && (state == WRITE_TILE) && done_sync[0];
     assign layer_done = !rst && (state == DONE);
 
     // Repetetive task of latching inputs / resetting the x,y count of layer
     task automatic start_new_layer();
+        input_base <= first_layer ? IMAGE_BASE : input_map_base;
+        input_stride <= padded_width(x_in);
+        input_plane_bytes <= y_in * padded_width(x_in);
+        output_stride <= padded_width(x_out);
+        channel_stride <= y_out * padded_width(x_out);
+        group_base <= output_map_base;
+        output_row_base <= output_map_base;
+        first_byte <= output_map_base;
         x_in_latched <= x_in;
         y_in_latched <= y_in;
         d_in_latched <= d_in;
@@ -74,9 +125,6 @@ module LayerController (
             write_tile <= 0;
             state <= IDLE;
         end else begin
-            load_weight <= 0;
-            load_input <= 0;
-            write_tile <= 0;
 
             case (state)
                 IDLE: begin
@@ -88,7 +136,8 @@ module LayerController (
                 end
                 LOAD_WEIGHT: begin
                     // data path
-                    if (weight_load_done) begin
+                    if (done_sync[2]) begin
+                        load_weight <= 0;
                         load_input <= 1;
                         rows <= x_left > 8 ? 4'd8 : x_left[3:0];
                         if (x_left > 8) x_left <= x_left - 9'd8;
@@ -99,11 +148,14 @@ module LayerController (
                     end
 
                     // state transitions
-                    if (weight_load_done) state <= PREP_TILE;
+                    if (done_sync[2]) state <= PREP_TILE;
                 end
                 PREP_TILE: begin
                     // state transitions, wait until inputs laoded
-                    if (input_load_done) state <= START_TILE;
+                    if (done_sync[1]) begin
+                        load_input <= 0;
+                        state <= START_TILE;
+                    end
                 end
                 START_TILE: begin
                     // state transitions, single clock assertion for tile_controller
@@ -118,8 +170,14 @@ module LayerController (
                 end
                 WRITE_TILE: begin
                     // data path
-                    if (tile_write_done) begin
+                    if (done_sync[0]) begin
+                        write_tile <= 0;
                         if (y_left != 0) begin
+                            // x_left has already advanced to the upcoming tile.
+                            if (x_left == layer_width) begin
+                                output_row_base <= output_row_base + output_stride;
+                                first_byte <= output_row_base + output_stride;
+                            end else first_byte <= first_byte + 8;
                             load_input <= 1;
                             rows <= x_left > 8 ? 4'd8 : x_left[3:0];
                             if (x_left > 8) x_left <= x_left - 9'd8;
@@ -128,6 +186,9 @@ module LayerController (
                                 y_left <= y_left - 1'b1;
                             end
                         end else if (filters_left != 0) begin
+                            group_base <= group_base + (channel_stride << 3);
+                            output_row_base <= group_base + (channel_stride << 3);
+                            first_byte <= group_base + (channel_stride << 3);
                             load_weight <= 1;
                             cols <= filters_left > 8 ? 4'd8 : filters_left[3:0];
                             filters_left <= filters_left > 8 ? filters_left - 11'd8 : 0;
@@ -137,7 +198,7 @@ module LayerController (
                     end
 
                     // state transitions
-                    if (tile_write_done) begin
+                    if (done_sync[0]) begin
                         if (y_left != 0) state <= PREP_TILE;
                         else if (filters_left != 0) state <= LOAD_WEIGHT;
                         else state <= DONE;

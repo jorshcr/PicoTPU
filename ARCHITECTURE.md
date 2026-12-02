@@ -73,3 +73,23 @@ Array rows represent output pixel positions and columns represent output channel
 
 The initial design runs operations sequentially for simple RTL. Buffer layouts, PC transport, and detailed state machines remain implementation choices.
 
+
+## Proposed spatial tiles for stride-2 max-pooling
+
+For convolution followed by 2×2 stride-2 max-pooling, map the eight array rows to two image rows of four adjacent positions each. Keep eight filters per tile. After INT8 requantization, reduce spatial lanes {0,1,4,5} and {2,3,6,7} independently per filter. A full tile writes 16 bytes. Keep the 1×8 spatial layout for other layers. This fused path is proposed, pending RTL and simulation.
+
+B advances by four columns and two rows and provides a spatial validity mask at boundaries. For 3×3 convolution, SpatialWindowGen and LineBuffer need four resident rows and conflict-free reads of four adjacent pixels from each of two rows per feed clock. C retains its existing feed length and diagonal timing. Pool by valid spatial index and filter, then acknowledge after pooled writes are accepted. A must skip the separate pooling operation for fused layers. Verify partial tiles, signed negative maxima, and DDR output addresses.
+
+
+## INT8 weight layout in DDR2 and matching input order
+
+Host packing contract: read each layer from `weights.int8.bin` using its manifest offset and OIHW shape. For each group of eight output filters, align the DDR2 base to 16 bytes. Write words in input-channel, kernel-row, kernel-column order (column fastest). For kernel size S, word k = (c*S + ky)*S + kx. At byte address base + 8*k + j, store W[first_filter+j,c,ky,kx] as one signed INT8 byte; zero-fill absent filters in the final group. Lane 0 is bits [7:0]. Do not flip the kernel.
+
+Request byte_count = 8*C*S*S for each group. MIG_read writes the low 64-bit half of each 128-bit beat before the high half. Round the next group base up to 16 bytes; alignment padding is outside byte_count. For layer 1, each group contains 27 words (216 bytes), with the next group starting 224 bytes later.
+
+On feed clock k, input lane p supplies the activation at the same (c,ky,kx) for output position p, with convolution padding applied. Thus input lanes span eight spatial positions while weight lanes span eight filters. Reuse the packed group across spatial tiles and images.
+
+
+## DDR2 inference image and feature-map layout
+
+Place the first inference image at DDR2 byte address `0x0100_0000`, the start of the single feature-map reservation. Store one INT8 byte per sample in `[channel][y][x]` order (input channels R, G, B). Consecutive x positions are adjacent bytes. Set `row_stride = ceil(width / 16) * 16` bytes and `channel_stride = height * row_stride`. For each layer, use its 16-byte-aligned map base: `addr(c,y,x) = map_base + c*channel_stride + y*row_stride + x`. Row padding is outside the logical width. Controller B must preserve input bytes still needed by any filter group. The saved camera frame has separate storage.
