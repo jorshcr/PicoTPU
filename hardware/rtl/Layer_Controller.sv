@@ -76,8 +76,12 @@ module Layer_Controller (
     logic [9:0] input_stride, output_stride;
     logic [26:0] group_base, output_row_base;
 
+    // CHECK_ROW supplies the offset before READ_ROW captures its descriptor.
+    logic [18:0] row_offset;
+    always_ff @(posedge clk) row_offset <= input_row * input_stride;
+
     assign input_row_byte = input_base + input_channel * input_plane_bytes
-                                       + input_row * input_stride;
+                                       + row_offset;
     assign input_row_bytes = {18'd0, input_stride};
     assign rows = layer_width - tile_x >= 8 ? 4'd8 : layer_width - tile_x;
     assign positions = rows;
