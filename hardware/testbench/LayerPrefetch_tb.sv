@@ -10,7 +10,7 @@ module LayerPrefetch_tb;
     logic input_load_done=0;
     logic [4:0] post;
     always_ff @(posedge clk) post<=rst?0:{post[3:0],last_diag};
-    LayerController b(.clk,.rst,.x_in(9'd13),.y_in(9'd3),.d_in(11'd3),
+    Layer_Controller b(.clk,.rst,.x_in(9'd13),.y_in(9'd3),.d_in(11'd3),
         .x_out(9'd13),.y_out(9'd3),.d_out(11'd9),.first_layer(1'b1),
         .input_map_base(27'd0),.output_map_base(27'h1400000),.input_channel(11'd0),
         .input_row(9'd0),.layer_start,.layer_ack(1'b0),.tile_done,.tile_start,
@@ -18,11 +18,11 @@ module LayerPrefetch_tb;
         .weight_load_done(load_weight),.input_load_done,.tile_write_done(write_tile),
         .positions,.filters,.window_prepare,.window_ready,.tile_rows_ready,.tile_x,.tile_y,.requested_y);
     wire [1:0] slots[0:2]='{2'd0,2'd1,2'd2};
-    SpatialWindowGen gen_i(.clk,.rst,.prepare(window_prepare),.rows_ready(tile_rows_ready),
+    Spatial_Window_Generator gen_i(.clk,.rst,.prepare(window_prepare),.rows_ready(tile_rows_ready),
         .kernel_3x3(1'b1),.tile_x,.tile_y,.width(9'd13),.height(9'd3),
         .channels(11'd3),.active_lanes(positions),.row_slot(slots),.tile_ready(window_ready),
         .buffer_rd_en(rd),.buffer_addr(addr),.line_data(64'd0));
-    TileController c(.clk,.rst,.k(14'd27),.rows(positions),.cols(filters),
+    Tile_Controller c(.clk,.rst,.k(14'd27),.rows(positions),.cols(filters),
         .tile_start,.tile_ack(tile_out_ack),.tile_done,.post_process_done(post[4]),
         .buffer_rd_en(rd),.buffer_addr(addr),.feed_valid(feed),.post_last_diagonal(last_diag));
 

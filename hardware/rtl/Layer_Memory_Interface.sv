@@ -1,14 +1,14 @@
 `timescale 1ns / 1ps
 
 // Loads weights and window rows from DDR and schedules tile writeback.
-// Row data crosses from the MIG clock to engine_clk before LineBuffer writes.
-module TransferEngine (
+// Row data crosses from the MIG clock to engine_clk before Line_Buffer writes.
+module Layer_Memory_Interface (
 
     input  logic clk, rst, // MIG ui_clk domain
     input  logic engine_clk, engine_rst,
 
     // Top Level Inputs/Outputs to other Control
-    // LayerController read descriptor: hold stable through acknowledgment.
+    // Layer_Controller read descriptor: hold stable through acknowledgment.
     input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
     input  logic [27:0] byte_count, // Positive, in range; weights in 8-byte words, up to 72 KiB
     // Input batch: byte_count per channel-row, distance between channel planes.
@@ -20,13 +20,13 @@ module TransferEngine (
     // Keep it stable with the weight descriptor until weight_load_done.
     input logic [26:0] bias_base_byte,
 
-    // LayerController requests and completion
+    // Layer_Controller requests and completion
     input  logic load_weight, load_input, write_tile,
     output logic weight_load_done, input_load_done, tile_write_done,
 
     //-------------------------------------------//
 
-    // LayerController write descriptor and ConvEngineTop result tile
+    // Layer_Controller write descriptor and Convolution_Engine result tile
     input logic overwrite_safe,
     input logic [26:0] first_byte, channel_stride,
     input logic [3:0] positions, filters,
@@ -58,12 +58,12 @@ module TransferEngine (
     output logic [2:0] bias_addr,
     output logic signed [31:0] bias_data,
 
-    // LayerController window request and address query (engine_clk)
+    // Layer_Controller window request and address query (engine_clk)
     input logic kernel_3x3,
     input logic [8:0] width, height, requested_y, tile_y,
     output logic [8:0] input_row,
 
-    // LineBuffer write port and SpatialWindowGen slot map (engine_clk)
+    // Line_Buffer write port and Spatial_Window_Generator slot map (engine_clk)
     output logic wr_en,
     output logic [1:0] wr_slot, row_slot [0:2],
     output logic [10:0] wr_word,
@@ -76,34 +76,34 @@ module TransferEngine (
     logic [2:0] read_cmd, write_cmd;
     logic [26:0] read_addr, write_addr;
 
-    // TransferEngine selects the MIG command source.
+    // Layer_Memory_Interface selects the MIG command source.
     assign app_en = writing_tile ? write_en : read_en;
     assign app_addr = writing_tile ? write_addr : read_addr;
     assign app_cmd = writing_tile ? write_cmd : read_cmd;
 
-    WindowRowLoader loader (
+    Window_Row_Loader window_row_loader (
         .clk(engine_clk), .rst(engine_rst), .invalidate(load_weight),
         .window_done(input_load_done), .*
     );
 
-    TransferController controller (
+    Layer_Transfer_Controller transfer_controller (
         .load_input(batch_request), .input_load_done(batch_done),
         .tile_inputs_ready(1'b1), .row_bytes(), .loading_weights(), .loading_inputs(),
         .app_en(read_en), .app_cmd(read_cmd), .app_addr(read_addr), .*
     );
-    MIG_write writer (
+    MIG_Write_Engine ddr_writer (
         .ui_clk(clk), .app_en(write_en), .app_cmd(write_cmd), .app_addr(write_addr), .*
     );
 endmodule
 
 // Sequencing for one DDR batch, filter group or tile write.
-module TransferController (
+module Layer_Transfer_Controller (
 
     input  logic clk, rst, // MIG ui_clk domain
     input  logic engine_clk, engine_rst,
 
     // Top Level Inputs/Outputs to other Control
-    // LayerController read descriptor: hold stable through acknowledgment.
+    // Layer_Controller read descriptor: hold stable through acknowledgment.
     input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
     input  logic [27:0] byte_count, // Positive, in range; weights in 8-byte words, up to 72 KiB
     // Input batch: byte_count per channel-row, distance between channel planes.
@@ -115,7 +115,7 @@ module TransferController (
     // Keep it stable with the weight descriptor until weight_load_done.
     input logic [26:0] bias_base_byte,
 
-    // LayerController requests and completion
+    // Layer_Controller requests and completion
     input  logic load_weight, load_input, write_tile,
     output logic weight_load_done, input_load_done, tile_write_done,
 
@@ -153,9 +153,28 @@ module TransferController (
 );
     typedef enum logic [3:0] {
         IDLE, LOAD_WEIGHT, LOAD_INPUT, WRITE_TILE,
-        ACK_WEIGHT, ACK_INPUT, ACK_WRITE, START_BIAS, LOAD_BIAS
+        ACK_WEIGHT, ACK_INPUT, ACK_WRITE, START_BIAS, LOAD_BIAS, START_WEIGHT, START_INPUT
     } state_t;
     state_t state;
+
+    // Publish the complete descriptor with the registered request. Its payload stays
+    // unchanged until the transfer (including the bias follow-up) is acknowledged.
+    typedef struct packed {
+        logic [26:0] base_byte, bias_base_byte;
+        logic [27:0] byte_count;
+        logic [10:0] extra_rows;
+        logic [26:0] plane_stride_bytes;
+    } read_descriptor_t;
+    (* KEEP = "TRUE" *) read_descriptor_t read_desc_src, read_desc_ui;
+    logic [1:0] read_request;
+    always_ff @(posedge engine_clk) begin
+        if (engine_rst) read_request <= 0;
+        else begin
+            read_request <= {load_weight, load_input};
+            if ((load_weight && !read_request[1]) || (load_input && !read_request[0]))
+                read_desc_src <= {base_byte, bias_base_byte, byte_count, extra_rows, plane_stride_bytes};
+        end
+    end
 
     // clk is MIG ui_clk. The source holds each request until completion.
     (* ASYNC_REG = "TRUE" *) logic [2:0] req_meta, req_sync;
@@ -164,18 +183,19 @@ module TransferController (
             req_meta <= 0;
             req_sync <= 0;
         end else begin
-            req_meta <= {load_weight, load_input, write_tile};
+            req_meta <= {read_request, write_tile};
             req_sync <= req_meta;
         end
     end
 
     wire bias_start = state == START_BIAS;
-    wire read_start = !rst && (bias_start || (state == IDLE && (|req_sync[2:1])));
+    wire read_start = !rst && (bias_start || state == START_WEIGHT || state == START_INPUT);
     wire read_done;
-    MIG_read reader (
-        .ui_clk(clk), .start(read_start), .is_weight(req_sync[2] && !bias_start), .is_bias(bias_start),
-        .base_byte(bias_start ? bias_base_byte : base_byte),
-        .byte_count(bias_start ? 28'd32 : byte_count),
+    MIG_Read_Engine ddr_reader (
+        .ui_clk(clk), .start(read_start), .is_weight(state == START_WEIGHT), .is_bias(bias_start),
+        .base_byte(bias_start ? read_desc_ui.bias_base_byte : read_desc_ui.base_byte),
+        .byte_count(bias_start ? 28'd32 : read_desc_ui.byte_count),
+        .extra_rows(read_desc_ui.extra_rows), .plane_stride_bytes(read_desc_ui.plane_stride_bytes),
         .done(read_done), .*
     );
 
@@ -194,10 +214,14 @@ module TransferController (
             case (state) // each case is a distinct command rather than a unified state machine
                 IDLE: begin
                     // state transitions
-                    if (req_sync[2]) state <= LOAD_WEIGHT;
-                    else if (req_sync[1]) state <= LOAD_INPUT;
+                    if (|req_sync[2:1]) begin
+                        read_desc_ui <= read_desc_src;
+                        state <= req_sync[2] ? START_WEIGHT : START_INPUT;
+                    end
                     else if (req_sync[0]) state <= WRITE_TILE;
                 end
+                START_WEIGHT: state <= LOAD_WEIGHT;
+                START_INPUT: state <= LOAD_INPUT;
                 LOAD_WEIGHT: if (read_done) state <= START_BIAS;
                 START_BIAS: state <= LOAD_BIAS;
                 LOAD_BIAS: begin

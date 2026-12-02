@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-module ConvEngineTop_tb;
+module Convolution_Engine_tb;
     logic clk = 0, rst = 1;
     logic input_wr_en = 0, weight_wr_en = 0;
     logic [13:0] load_addr = 0;
@@ -28,7 +28,7 @@ module ConvEngineTop_tb;
                         .addr(mem_addr), .data_in(load_data), .data_out(input_data));
     InputBuffer weights_mem (.clk(clk), .wr_en(load_enable && weight_wr_en), .rd_en(buffer_rd_en),
                              .addr(mem_addr), .data_in(load_data), .data_out(weight_data));
-    ConvEngineTop dut (.tile_start(start), .tile_done(out_valid), .tile_ack(out_ready), .*);
+    Convolution_Engine dut (.tile_start(start), .tile_done(out_valid), .tile_ack(out_ready), .*);
     always #5 clk = ~clk;
 
     task automatic load_word(

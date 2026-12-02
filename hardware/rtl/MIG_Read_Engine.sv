@@ -1,12 +1,12 @@
 `timescale 1ns / 1ps
 
-module MIG_read (
+module MIG_Read_Engine (
 
     input  logic ui_clk, rst,
     input  logic engine_clk, engine_rst,
 
     // Top Level Inputs/Outputs to other Control
-    // Read descriptor from TransferEngine
+    // Read descriptor from Layer_Memory_Interface
     input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
     input  logic [27:0] byte_count, // Positive byte count
     // Input batch: byte_count per channel-row, distance between channel planes.
@@ -15,7 +15,7 @@ module MIG_read (
     input logic [26:0] plane_stride_bytes,
     input  logic is_weight, is_bias,
 
-    // TransferEngine request and completion (ui_clk)
+    // Layer_Memory_Interface request and completion (ui_clk)
     input  logic start,
     output logic done,
 

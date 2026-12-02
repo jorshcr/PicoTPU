@@ -9,7 +9,7 @@ module LayerMapAddress_tb;
     wire [27:0] input_row_bytes;
     wire [3:0] positions,filters;
     wire layer_done,load_weight,load_input,write_tile;
-    LayerController dut(.clk,.rst,.layer_start,.layer_ack,.first_layer,.window_ready(1'b1),
+    Layer_Controller dut(.clk,.rst,.layer_start,.layer_ack,.first_layer,.window_ready(1'b1),
         .x_in,.y_in,.x_out,.y_out,.d_in(11'd3),.d_out(11'd10),
         .input_map_base,.output_map_base,.input_channel,.input_row,
         .first_byte,.channel_stride,.input_row_byte,.input_row_bytes,.positions,.filters,

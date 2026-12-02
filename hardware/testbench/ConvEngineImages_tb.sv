@@ -10,7 +10,7 @@ module ConvEngineImages_tb;
     logic signed [7:0] pixels [0:242], weights [0:80];
     logic signed [31:0] expected [0:146];
     integer output_file;
-    ConvEngineTop dut (.*);
+    Convolution_Engine dut (.*);
     always #5 clk=~clk;
 
     task automatic load_word(input bit weight_select, input int address,

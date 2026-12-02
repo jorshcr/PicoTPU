@@ -1,12 +1,12 @@
 `timescale 1ns / 1ps
 
 // DDR2 tile writer: packs INT8 results by output channel and acknowledges the final write.
-// TransferEngine asserts writing_tile on ui_clk after synchronizing the request.
+// Layer_Memory_Interface asserts writing_tile on ui_clk after synchronizing the request.
 // B holds the descriptor and engine result bank stable before the request
 // through tile_write_done. A/B allocate destinations within one feature-map
 // reservation and grant overwrite_safe only after all readers of those bytes
 // (including future filter groups) are finished, or use a disjoint subrange.
-module MIG_write (
+module MIG_Write_Engine (
     input  logic ui_clk, rst,
 
     // Top Level Inputs/Outputs to other Control
@@ -29,7 +29,7 @@ module MIG_write (
     output logic [127:0] app_wdf_data,
     output logic [15:0] app_wdf_mask,
 
-    // MIG command port, selected by TransferEngine while writing_tile is high
+    // MIG command port, selected by Layer_Memory_Interface while writing_tile is high
     input  logic app_rdy,
     output logic app_en,
     output logic [2:0] app_cmd,

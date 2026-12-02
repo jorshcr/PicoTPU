@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-// NetworkController (controller A): runs the network one layer table row at a time.
+// Network_Controller (controller A): runs the network one layer table row at a time.
 // The table is a $readmemh ROM (TABLE_FILE, NUM_STEPS rows of 160 bits, written by
 // software/golden/export_ddr.py). For each row it latches the row, starts ConvLayerTop
 // (type 0) or PoolEngine (type 1) with the row's config, waits for layer_done, waits for the
@@ -11,7 +11,7 @@
 // error_step holding the failing row index, step_index and step_done for status.
 // Timing: 4 clocks per step plus the engine run time and the DDR drain.
 
-module NetworkController #(
+module Network_Controller #(
     parameter string TABLE_FILE = "layer_table_256.mem",
     parameter int NUM_STEPS = 15
 ) (

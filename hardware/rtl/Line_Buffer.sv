@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 // Three rotating slots. Within each slot, store each channel's row as
 // ceil(width/8) consecutive words. Lane zero is the least significant byte.
-module LineBuffer #(
+module Line_Buffer #(
     parameter int WORDS_PER_SLOT = 2048,
     parameter int AW = $clog2(WORDS_PER_SLOT)
 )(

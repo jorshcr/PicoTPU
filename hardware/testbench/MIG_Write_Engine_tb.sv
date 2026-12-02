@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-module MIG_write_tb;
+module MIG_Write_Engine_tb;
     bit ui_clk, rst=1, writing_tile, overwrite_safe, init_calib_complete;
     always #5 ui_clk=!ui_clk;
     logic transfer_complete, app_wdf_wren, app_wdf_end, app_en;
@@ -10,7 +10,7 @@ module MIG_write_tb;
     logic [3:0] positions,filters;
     logic [2:0] app_cmd;
     logic signed [7:0] results[0:7][0:7];
-    MIG_write dut(.*);
+    MIG_Write_Engine dut(.*);
     byte mem[4096],expected[4096];
     bit pending;
     int cycles, writes;

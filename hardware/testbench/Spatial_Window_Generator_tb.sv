@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-module SpatialWindowGen_tb;
+module Spatial_Window_Generator_tb;
     bit clk,rst,prepare,rows_ready,kernel_3x3,wr_en,tile_start;
     always #5 clk=!clk;
     logic [8:0] tile_x,tile_y,width,height;
@@ -12,9 +12,9 @@ module SpatialWindowGen_tb;
     wire prepare_ready,tile_ready,last_read,line_rd_en,buffer_rd_en,feed_valid;
     wire [13:0] buffer_addr;
     logic [13:0] k;
-    SpatialWindowGen gen_i(.*);
-    LineBuffer mem(.rd_en(line_rd_en),.rd_slot(line_slot),.rd_word(line_word),.rd_data(line_data),.*);
-    TileController ctrl(.clk,.rst,.k,.rows(active_lanes),.cols(4'd8),.tile_start,
+    Spatial_Window_Generator gen_i(.*);
+    Line_Buffer mem(.rd_en(line_rd_en),.rd_slot(line_slot),.rd_word(line_word),.rd_data(line_data),.*);
+    Tile_Controller ctrl(.clk,.rst,.k,.rows(active_lanes),.cols(4'd8),.tile_start,
         .tile_ack(1'b0),.post_process_done(1'b0),.buffer_rd_en,.buffer_addr,.feed_valid);
     function automatic byte pixel(int y,x,c);
         if(y<0 || y>=height || x<0 || x>=width) return 0;

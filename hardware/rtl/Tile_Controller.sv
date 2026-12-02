@@ -6,11 +6,11 @@
 
 // Note about post-processing, as diagonals of the systolic array complete they feed into post processing module with at most 8 lanes in parallel.
 
-module TileController (
+module Tile_Controller (
 
     input  logic clk, rst,
     // Top Level Inputs/Outputs to other Control
-    // Tile Configs, Inputs from LayerController
+    // Tile Configs, Inputs from Layer_Controller
     input  logic [13:0] k, // # of words in a single image patch 3x3xdepth
     input  logic [3:0] rows, // # of rows to use for this tile
     input  logic [3:0] cols, // # of cols to use for this tile
@@ -19,7 +19,7 @@ module TileController (
     input logic tile_start, // signal to start systolic array
     input logic tile_ack, // signal that outputs were accepted
     
-    // Outputs to LayerController
+    // Outputs to Layer_Controller
     output logic tile_done, 
 
     //-------------------------------------------//

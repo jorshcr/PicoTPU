@@ -1,25 +1,25 @@
 `timescale 1ns/1ps
-// Loads the rows of one convolution window into three rotating LineBuffer slots.
+// Loads the rows of one convolution window into three rotating Line_Buffer slots.
 // Each 128-bit DDR beat takes two engine clocks. Row padding is discarded.
-module WindowRowLoader (
+module Window_Row_Loader (
     input logic clk, rst,
 
-    // LayerController and layer configuration
+    // Layer_Controller and layer configuration
     input logic invalidate, load_input, kernel_3x3,
     input logic [8:0] width, height, requested_y, tile_y,
     output logic [8:0] input_row,
     output logic window_done,
 
-    // TransferEngine batch request and row stream
+    // Layer_Memory_Interface batch request and row stream
     output logic batch_request,
     input logic batch_done, row_valid, row_last,
     input logic [127:0] row_data,
     output logic row_ready,
 
-    // LineBuffer write port
+    // Line_Buffer write port
     output logic wr_en,
     output logic [1:0] wr_slot,
-    output logic [1:0] row_slot [0:2], // Slot map to SpatialWindowGen
+    output logic [1:0] row_slot [0:2], // Slot map to Spatial_Window_Generator
     output logic [10:0] wr_word,
     output logic [63:0] wr_data
 );

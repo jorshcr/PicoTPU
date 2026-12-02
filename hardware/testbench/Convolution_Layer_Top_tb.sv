@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-module system_top_tb;
+module Convolution_Layer_Top_tb;
     logic clk=0, ui_clk=0, rst=1, ui_rst=1, layer_start=0, layer_ack=0;
     always #5 clk=!clk;
     always #6.154 ui_clk=!ui_clk;
@@ -16,7 +16,7 @@ module system_top_tb;
     wire app_rdy=tick%5!=0, app_wdf_rdy=tick%3!=0;
     localparam W=17,H=5,D=2,F=9,STRIDE=32,OUT=4096,WT=8192,BIAS=9216;
     logic [7:0] mem [0:10239];
-    ConvLayerSystem dut (.width(9'(W)), .height(9'(H)), .d_in(11'(D)), .d_out(11'(F)),
+    Convolution_Layer_Top dut (.width(9'(W)), .height(9'(H)), .d_in(11'(D)), .d_out(11'(F)),
         .input_map_base(27'd0), .output_map_base(27'(OUT)), .weight_base(27'(WT)),
         .bias_base(27'(BIAS)), .first_layer(1'b0), .activation_en(1'b0),
         .shift_data(4'd0), .init_calib_complete(1'b1), .overwrite_safe(1'b1), .*);

@@ -1,12 +1,12 @@
 `timescale 1ns / 1ps
 
-// Spatial window generator: one 64-bit input word per TileController read.
+// Spatial window generator: one 64-bit input word per Tile_Controller read.
 // Same-padding, stride 1. tile_x is eight-position aligned. Request order:
 // channel, kernel row, kernel column (column varies fastest). Weights must match.
 // Loader sets rows_ready when all in-bounds rows are committed, and reserves
 // their slots until last_read. Slots are listed in kernel-row order; for 1x1
 // supply the center row in row_slot[0]. Padded rows may use any legal slot.
-module SpatialWindowGen #(parameter int AW=11)(
+module Spatial_Window_Generator #(parameter int AW=11)(
     input logic clk, rst,
 
     // Tile configuration and row-loader handshake
@@ -19,12 +19,12 @@ module SpatialWindowGen #(parameter int AW=11)(
 
     //-------------------------------------------//
 
-    // From TileController: PRIME reads address zero; FEED reads 1 through K-1.
+    // From Tile_Controller: PRIME reads address zero; FEED reads 1 through K-1.
     input logic buffer_rd_en,
     input logic [13:0] buffer_addr,
     output logic [63:0] input_word,
 
-    // LineBuffer read port: one word address per byte bank
+    // Line_Buffer read port: one word address per byte bank
     output logic line_rd_en,
     output logic [1:0] line_slot,
     output logic [AW-1:0] line_word [0:7],
@@ -101,7 +101,7 @@ module SpatialWindowGen #(parameter int AW=11)(
 
     //-------------------------------------------//
 
-    // LineBuffer address generation
+    // Line_Buffer address generation
     assign shift_left = use_3x3 && kernel_col == 0;
     assign shift_right = use_3x3 && kernel_col == 2;
     assign padded_row = use_3x3 && ((top_edge && kernel_row == 0) ||

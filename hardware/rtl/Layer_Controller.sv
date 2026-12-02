@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-module LayerController (
+module Layer_Controller (
     input logic clk, rst,
 
     // Top Level Input/Outputs to other Control
@@ -33,16 +33,16 @@ module LayerController (
     output logic [26:0] input_row_byte,
     output logic [27:0] input_row_bytes,
 
-    // MIG_write descriptor for the current unpooled convolution tile.
+    // MIG_Write_Engine descriptor for the current unpooled convolution tile.
     output logic [26:0] first_byte, channel_stride,
     output logic [3:0] positions, filters,
 
-    // Engine-clock interface to SpatialWindowGen (prepare held until ready).
+    // Engine-clock interface to Spatial_Window_Generator (prepare held until ready).
     output logic [8:0] tile_x, tile_y,
     output logic window_prepare, tile_rows_ready,
     input logic window_ready,
 
-    // TransferEngine row-loader descriptor, held through input_load_done.
+    // Layer_Memory_Interface row-loader descriptor, held through input_load_done.
     // Make the window centered on requested_y resident. Preserve tile_y's
     // window through writeback. Loader handles kernel radius, padding and slots.
     output logic [8:0] requested_y

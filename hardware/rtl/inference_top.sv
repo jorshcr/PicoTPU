@@ -23,7 +23,7 @@ module inference_top #(
     logic [1:0] pool_stride;
     logic [23:0] in_base,out_base,w_base,b_base;
     logic conv_start,conv_ack,conv_done,conv_error,pool_start,pool_ack,pool_done,pool_error;
-    NetworkController #(.TABLE_FILE(TABLE_FILE),.NUM_STEPS(NUM_STEPS)) scheduler
+    Network_Controller #(.TABLE_FILE(TABLE_FILE),.NUM_STEPS(NUM_STEPS)) network_controller
         (.mem_idle(1'b1), .*); // Both completions below include native command acceptance.
 
     logic ce,cw,cend,pe,pw,pend;
@@ -32,7 +32,7 @@ module inference_top #(
     logic [127:0] cd,pd;
     logic [15:0] cm,pm;
     logic pool_owner;
-    ConvLayerSystem conv (.layer_start(conv_start), .layer_ack(conv_ack), .layer_done(conv_done),
+    Convolution_Layer_Top convolution_layer (.layer_start(conv_start), .layer_ack(conv_ack), .layer_done(conv_done),
         .config_error(conv_error), .first_layer(1'b0), .kernel_3x3(k3), .activation_en(act),
         .width(x_in), .height(y_in), .input_map_base({in_base,3'b0}), .output_map_base({out_base,3'b0}),
         .weight_base({w_base,3'b0}), .bias_base({b_base,3'b0}), .shift_data(shift), .overwrite_safe(1'b1),

@@ -30,7 +30,7 @@ module ConvEngineStreet_tb;
                         .addr(mem_addr), .data_in(load_data), .data_out(input_data));
     InputBuffer weights_mem (.clk(clk), .wr_en(load_enable && weight_wr_en), .rd_en(buffer_rd_en),
                              .addr(mem_addr), .data_in(load_data), .data_out(weight_data));
-    ConvEngineTop dut (.tile_start(start), .tile_done(out_valid), .tile_ack(out_ready), .*);
+    Convolution_Engine dut (.tile_start(start), .tile_done(out_valid), .tile_ack(out_ready), .*);
     always #5 clk=~clk;
 
     // Sample the controls consumed at each rising edge, then observe new valid.

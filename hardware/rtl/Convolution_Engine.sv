@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 
-module ConvEngineTop (
+module Convolution_Engine (
     input logic clk, rst,
 
     // One-cycle synchronous reads from B's activation and weight buffers.
@@ -49,7 +49,7 @@ module ConvEngineTop (
         else config_error <= tile_start && start_ready && !accept_tile;
     end
 
-    TileController controller (
+    Tile_Controller tile_controller (
         .clk(clk), .rst(rst), .tile_start(accept_tile), .tile_ack(tile_ack),
         .k(k_words), .rows(active_rows), .cols(active_cols),
         .tile_done(tile_done), .start_ready(start_ready),

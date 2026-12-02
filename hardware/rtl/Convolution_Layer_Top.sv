@@ -3,7 +3,7 @@
 // During FEED, the engine consumes eight activations and eight weights per clk.
 // Hold layer configuration stable from start through done. Map destinations
 // must be disjoint from live inputs. Filter and bias groups begin on 16B boundaries.
-module ConvLayerSystem (
+module Convolution_Layer_Top (
     // Clock and reset domains
     input logic clk, rst, ui_clk, ui_rst,
     input logic init_calib_complete, // MIG calibration status
@@ -27,7 +27,7 @@ module ConvLayerSystem (
     output logic [15:0] app_wdf_mask
 );
 
-    // LayerController
+    // Layer_Controller
     logic tile_start, tile_done, tile_out_ack, write_tile, tile_write_done;
     logic load_weight, weight_load_done, load_input, input_load_done;
     logic window_prepare, window_ready, tile_rows_ready;
@@ -78,18 +78,18 @@ module ConvLayerSystem (
 
     // Layer scheduling and activation stream
 
-    LayerController layer (.x_in(width), .x_out(width), .y_in(height), .y_out(height),
+    Layer_Controller layer_controller (.x_in(width), .x_out(width), .y_in(height), .y_out(height),
         .input_channel(11'd0), .*);
 
-    LineBuffer lines (.rd_en(line_rd_en), .rd_slot(line_slot), .rd_word(line_word),
+    Line_Buffer input_line_buffer (.rd_en(line_rd_en), .rd_slot(line_slot), .rd_word(line_word),
         .rd_data(line_data), .*);
-    SpatialWindowGen windows (.prepare(window_prepare), .rows_ready(tile_rows_ready),
+    Spatial_Window_Generator input_window_generator (.prepare(window_prepare), .rows_ready(tile_rows_ready),
         .active_lanes(positions), .channels(d_in), .tile_ready(window_ready),
         .prepare_ready(), .last_read(), .*);
 
     // DDR reads, convolution and writeback
 
-    TransferEngine transfer (.clk(ui_clk), .rst(ui_rst), .engine_clk(clk), .engine_rst(rst),
+    Layer_Memory_Interface layer_memory_interface (.clk(ui_clk), .rst(ui_rst), .engine_clk(clk), .engine_rst(rst),
         .base_byte(load_weight ? group_weight : input_row_byte),
         .byte_count(load_weight ? weight_bytes : input_row_bytes),
         .extra_rows(d_in-11'd1), .plane_stride_bytes(channel_stride),
@@ -98,6 +98,6 @@ module ConvLayerSystem (
     InputBuffer weights (.clk(clk), .wr_en(weight_wr_en), .rd_en(buffer_rd_en),
         .addr(weight_wr_en ? weight_wr_addr : buffer_addr),
         .data_in(weight_wr_data), .data_out(weight_data));
-    ConvEngineTop engine (.active_rows(positions), .active_cols(filters),
+    Convolution_Engine convolution_engine (.active_rows(positions), .active_cols(filters),
         .shift_wr_en(layer_start), .tile_ack(tile_out_ack), .start_ready(), .busy(), .*);
 endmodule
