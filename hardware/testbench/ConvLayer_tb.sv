@@ -1,5 +1,6 @@
 `timescale 1ns / 1ps
-// ConvLayerTop + MemPort64ToMig + MigUiModel against software/golden/int_ref.py fixtures.
+// ConvLayerTop -> MemArbiter (port 0; ports 1 to 3 idle) -> MemPort64ToMig -> MigUiModel,
+// against software/golden/int_ref.py fixtures.
 // For each case in data/conv_layer/cases.txt: reset, load DDR, run the layer, wait for the
 // adapter to drain, then compare the output region (plus one guard word each side) word by
 // word. This is also LayerController's testbench.
@@ -13,6 +14,14 @@ module ConvLayer_tb;
     logic layer_start = 0, layer_ack = 0;
     wire layer_done, layer_error;
 
+    // Conv layer side of the arbiter (requester 0)
+    wire conv_req_valid, conv_req_we;
+    wire [23:0] conv_req_addr;
+    wire [63:0] conv_req_wdata;
+    wire [3:0] req_ready, rsp_valid;
+    wire [63:0] rsp_rdata;
+    logic [23:0] req_addr [0:3];
+    logic [63:0] req_wdata [0:3];
     wire m_req_valid, m_req_we, m_req_ready, m_rsp_valid, adapter_idle;
     wire [23:0] m_req_addr;
     wire [63:0] m_req_wdata, m_rsp_rdata;
@@ -27,10 +36,24 @@ module ConvLayer_tb;
     logic [63:0] expected [0:16383];
     int passed = 0;
 
-    ConvLayerTop dut (.*);
+    ConvLayerTop dut (.*,
+        .m_req_valid(conv_req_valid), .m_req_we(conv_req_we), .m_req_addr(conv_req_addr),
+        .m_req_wdata(conv_req_wdata), .m_req_ready(req_ready[0]),
+        .m_rsp_valid(rsp_valid[0]), .m_rsp_rdata(rsp_rdata));
+    always_comb begin
+        req_addr[0] = conv_req_addr;
+        req_wdata[0] = conv_req_wdata;
+        for (int i = 1; i < 4; i++) begin
+            req_addr[i] = '0;
+            req_wdata[i] = '0;
+        end
+    end
+    MemArbiter arbiter (.*,
+        .req_valid({3'b000, conv_req_valid}), .req_we({3'b000, conv_req_we}));
     MemPort64ToMig adapter (.idle(adapter_idle), .*);
     MigUiModel mig (.*);
     always #5 clk = ~clk;
+    always @(negedge clk) if (rsp_valid[3:1] != 0) $fatal(1, "Response routed to an idle arbiter port");
 
     task automatic run_case(input string name);
         string dir;

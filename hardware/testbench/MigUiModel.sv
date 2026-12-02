@@ -1,7 +1,8 @@
 `timescale 1ns / 1ps
 
 // MigUiModel (simulation only): 7-series MIG user interface backed by 2^16 x 128-bit words.
-// app_rdy and app_wdf_rdy drop on about 25% of clocks. Write data beats queue until their
+// app_rdy and app_wdf_rdy drop on rdy_stall_pct / wdf_stall_pct percent of clocks (default 25,
+// set hierarchically by the TB). Write data beats queue until their
 // write command; reads return in order after a random 8 to 20 clock latency.
 // $fatal on a write command with no queued data, a misaligned or out-of-range address,
 // or a data beat without app_wdf_end.
@@ -28,6 +29,8 @@ module MigUiModel (
     logic [127:0] rdata_q [$];
     longint rtime_q [$];
     longint now = 0, last_return = 0;
+    int rdy_stall_pct = 25;
+    int wdf_stall_pct = 25;
 
     assign app_rd_data_end = app_rd_data_valid;
 
@@ -79,8 +82,8 @@ module MigUiModel (
             end else begin
                 app_rd_data_valid <= 0;
             end
-            app_rdy <= ($urandom_range(0, 3) != 0);
-            app_wdf_rdy <= ($urandom_range(0, 3) != 0);
+            app_rdy <= ($urandom_range(0, 99) >= rdy_stall_pct);
+            app_wdf_rdy <= ($urandom_range(0, 99) >= wdf_stall_pct);
         end
     end
 
