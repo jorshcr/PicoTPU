@@ -47,7 +47,7 @@ Compare raw signed INT32 sums; no activation, requantization, or pooling.
 - In the final tile only row 0 is active; zero-fill other patch lanes.
 - Columns 0, 1, 2 contain the filters above; zero-fill columns 3 through 7.
 - Each tile uses 27 input words and 27 weight words, each 64 bits wide.
-- Traverse patch/filter coordinates with channel fastest: k = (ky * 3 + kx) * 3 + channel.
+- Traverse patch/filter coordinates with kernel column fastest, then kernel row, then channel (the SpatialWindowGen order): k = (channel * 3 + ky) * 3 + kx.
 - Input word k holds the kth patch value for each of eight output positions.
 - Weight word k holds the kth weight for each filter (unused lanes zero).
 - Lane i occupies bits [8*i +: 8]; lane 0 is the least-significant byte.

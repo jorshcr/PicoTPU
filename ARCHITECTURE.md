@@ -77,8 +77,11 @@ Copied from `software/golden/int_ref.py`, which is the source of truth.
   word(y, xb, c) = base + (y * XB + xb) * C + c.
   Lane l (bits [8l+7:8l]) holds pixel x = 8 * xb + l. Lanes with x >= W are zero.
 - Weights for filter group g (filters 8g..8g+7), K_WORDS = KS * KS * Cin:
-  word = w_base + g * K_WORDS + k, with k = (ky * KS + kx) * Cin + c.
-  Lane f holds filter 8g + f. Filters past Cout are zero.
+  word = w_base + g * K_WORDS + k, with k = (c * KS + ky) * KS + kx (kernel column fastest,
+  then kernel row, then channel; the order SpatialWindowGen feeds). Lane f holds filter 8g + f.
+  Filters past Cout are zero. The kernel is not flipped.
+- Input buffer word k of a tile holds, in lane l, the input pixel at (y + ky - KS // 2,
+  8 * xb + l + kx - KS // 2), channel c, for that same k; zero outside the image.
 - Biases: 8 int32 per group in 4 words at b_base + 4g + i.
   Filter 8g + 2i is in bits [31:0], filter 8g + 2i + 1 in bits [63:32].
   Filters past Cout have bias 0.
@@ -153,3 +156,20 @@ These match `MemPort64ToMig.sv` as written. `hardware/board/mig_test/` holds the
 | 0x05 STATUS | ignored | status_in byte |
 
 NAK extra is a reason byte: 1 checksum, 2 bad count, 3 unknown command. A partial frame is dropped after a framing error or a 2^24-clock (206 ms) gap; the PC retries frames that get no response. One frame is outstanding at a time. READ keeps reads in flight within the free space of the 32-word response FIFO, so responses never wait. `software/host/fpga_link.py` is the PC side (pyserial), with `--loopback-sim` using a Python model of the bridge.
+
+## Design decisions (dev and master merge, 2026-12-02)
+
+Agreed between both contributors when master (6428300..cf58a7f) was merged into dev.
+
+- **One clock domain, the MIG ui_clk (81.25 MHz), with MemArbiter and MemPort64ToMig as the only path to the MIG.** The conv layer, pool engine, UART loader and camera writer all share DDR through one port, with no clock-domain crossings to verify.
+- **The int_ref.py feature-map layout ([row][x-block][channel], 8 x-pixels per 8-byte word) and the export_ddr.py memory map.** These are what the bit-exact network simulation, PoolEngine and the UART host tool already use, and each word feeds 8 array rows directly.
+- **Weight k-order k = (c * KS + ky) * KS + kx, taken from SpatialWindowGen.** There is now one order for every feeder (the im2col path today, SpatialWindowGen next) and for int_ref.pack_weights.
+- **Input size 256 x 256.** The quantized model was fitted and checked for accuracy at 256 (8 x 8 output grid).
+- **PoolEngine stays a separate DDR-to-DDR step.** It is built and bit-exact. The combined conv and pool tile below remains a proposal.
+- **LineBuffer.sv and SpatialWindowGen.sv are in rtl/ and tested by SpatialWindowGen_tb, but are not yet wired into ConvLayerTop.** MIG_read.sv and MIG_write.sv moved to hardware/experimental/ (see its README).
+
+## Proposed spatial tiles for stride-2 max-pooling (Proposed, not built)
+
+For convolution followed by 2×2 stride-2 max-pooling, map the eight array rows to two image rows of four adjacent positions each. Keep eight filters per tile. After INT8 requantization, reduce spatial lanes {0,1,4,5} and {2,3,6,7} independently per filter. A full tile writes 16 bytes. Keep the 1×8 spatial layout for other layers. This fused path is proposed, pending RTL and simulation.
+
+B advances by four columns and two rows and provides a spatial validity mask at boundaries. For 3×3 convolution, SpatialWindowGen and LineBuffer need four resident rows and conflict-free reads of four adjacent pixels from each of two rows per feed clock. C retains its existing feed length and diagonal timing. Pool by valid spatial index and filter, then acknowledge after pooled writes are accepted. A must skip the separate pooling operation for fused layers. Verify partial tiles, signed negative maxima, and DDR output addresses.

@@ -2,15 +2,15 @@
 
 // Im2colWordBuilder: three stage RAMs (left, center, right x-block, 1024 x 64 each) holding one
 // kernel row of Cin words, and the kx byte selection that turns them into input buffer words.
-// Inputs: stage RAM writes routed by ReadRouter; read requests (channel, kx select) from
-// InputTileLoader; which blocks are valid (invalid blocks read as zero).
-// Outputs: registered input buffer writes at consecutive addresses from 0, and busy while a
-// word is still in the pipeline.
+// Inputs: stage RAM writes routed by ReadRouter; read requests (channel, kx select, input
+// buffer address k) from InputTileLoader; which blocks are valid (invalid blocks read as zero).
+// Outputs: registered input buffer writes at the requested address k, and busy while a word
+// is still in the pipeline.
 // Timing: read request to buffer write is 2 clocks (one-cycle RAM read, one registered write).
 
 module Im2colWordBuilder (
     input  logic clk, rst,
-    input  logic clear, // restart buffer addresses at 0 for a new tile
+    input  logic clear, // empty the write pipeline between tiles
 
     // Stage RAM writes from ReadRouter
     input  logic stage_we,
@@ -22,6 +22,7 @@ module Im2colWordBuilder (
     input  logic rd_en,
     input  logic [9:0] rd_index,
     input  logic [1:0] rd_sel, // kx for 3x3, 1 (center) for 1x1
+    input  logic [13:0] rd_k,  // input buffer address of this word
     input  logic left_valid, center_valid, right_valid,
     output logic busy,
 
@@ -41,7 +42,7 @@ module Im2colWordBuilder (
     logic [63:0] left_q, center_q, right_q;
     logic rd_valid_q;
     logic [1:0] sel_q;
-    logic [13:0] wr_k;
+    logic [13:0] k_q;
     logic [63:0] left_word, center_word, right_word, gen_word;
 
     assign busy = rd_valid_q || ibuf_we;
@@ -87,14 +88,14 @@ module Im2colWordBuilder (
             ibuf_we <= 0;
             ibuf_addr <= 0;
             ibuf_data <= 0;
-            wr_k <= 0;
+            k_q <= 0;
         end else begin
             rd_valid_q <= rd_en;
             sel_q <= rd_sel;
+            k_q <= rd_k;
             ibuf_we <= rd_valid_q;
-            ibuf_addr <= wr_k;
+            ibuf_addr <= k_q;
             ibuf_data <= gen_word;
-            if (rd_valid_q) wr_k <= wr_k + 1'b1;
         end
     end
 

@@ -22,8 +22,11 @@ DDR data layout
   word(y, xb, c) = base + (y * XB + xb) * C + c.
   Lane l (bits [8l+7:8l]) holds pixel x = 8 * xb + l. Lanes with x >= W are zero.
 - Weights for filter group g (filters 8g..8g+7), K_WORDS = KS * KS * Cin:
-  word = w_base + g * K_WORDS + k, with k = (ky * KS + kx) * Cin + c.
-  Lane f holds filter 8g + f. Filters past Cout are zero.
+  word = w_base + g * K_WORDS + k, with k = (c * KS + ky) * KS + kx (kernel column fastest,
+  then kernel row, then channel; the order SpatialWindowGen.sv feeds the array).
+  Lane f holds filter 8g + f. Filters past Cout are zero. The kernel is not flipped.
+- Input buffer word k of a tile (any feeder) holds, in lane l, the input pixel at
+  (y + ky - KS // 2, x0 + l + kx - KS // 2), channel c, for that same k; zero outside the image.
 - Biases: 8 int32 per group in 4 words at b_base + 4g + i.
   Filter 8g + 2i is in bits [31:0], filter 8g + 2i + 1 in bits [63:32].
   Filters past Cout have bias 0.
@@ -139,12 +142,12 @@ def unpack_fmap(words, h, wd, c):
 
 
 def pack_weights(w):
-    """w [Cout,Cin,KS,KS] int8 -> [groups*K_WORDS] uint64, word g*K_WORDS + (ky*KS+kx)*Cin + c."""
+    """w [Cout,Cin,KS,KS] int8 -> [groups*K_WORDS] uint64, word g*K_WORDS + (c*KS+ky)*KS + kx."""
     cout, cin, ks, _ = w.shape
     groups = -(-cout // 8)
     padded = np.zeros((groups * 8, cin, ks, ks), dtype=np.int8)
     padded[:cout] = w
-    lanes = padded.reshape(groups, 8, cin, ks, ks).transpose(0, 3, 4, 2, 1)  # [G,ky,kx,Cin,8]
+    lanes = padded.reshape(groups, 8, cin, ks, ks).transpose(0, 2, 3, 4, 1)  # [G,Cin,ky,kx,8]
     return lanes_to_words(lanes.reshape(-1, 8))
 
 
@@ -160,8 +163,8 @@ def pack_bias(b):
 def unpack_weights(words, cout, cin, ks):
     """Inverse of pack_weights: [groups*K_WORDS] uint64 -> w [Cout,Cin,KS,KS] int8."""
     groups = -(-cout // 8)
-    lanes = words_to_lanes(words).reshape(groups, ks, ks, cin, 8)
-    return lanes.transpose(0, 4, 3, 1, 2).reshape(groups * 8, cin, ks, ks)[:cout]
+    lanes = words_to_lanes(words).reshape(groups, cin, ks, ks, 8)
+    return lanes.transpose(0, 4, 1, 2, 3).reshape(groups * 8, cin, ks, ks)[:cout]
 
 
 def unpack_bias(words, cout):
@@ -284,6 +287,11 @@ def self_test():
         assert np.array_equal(conv_layer(x, w, b, 9, act), _naive_conv(x, w, b, 9, act))
         assert np.array_equal(unpack_fmap(pack_fmap(x), h, wd, cin), x)
         assert np.array_equal(unpack_weights(pack_weights(w), cout, cin, ks), w)
+        lanes = words_to_lanes(pack_weights(w))
+        k_words = cin * ks * ks
+        for f, c, ky, kx in [(0, 0, 0, ks - 1), (cout - 1, cin - 1, ks - 1, 0), (cout // 2, cin // 2, ks // 2, 0)]:
+            k = (c * ks + ky) * ks + kx
+            assert lanes[(f // 8) * k_words + k][f % 8] == w[f, c, ky, kx], "weight k-order"
         assert np.array_equal(unpack_bias(pack_bias(b), cout), b)
     vals = list(range(-1100, 1100)) + list(rng.integers(-2**32, 2**32, 3000)) + [-2**32, 2**32 - 1]
     for shift in range(16):

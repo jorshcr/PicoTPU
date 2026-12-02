@@ -14,7 +14,7 @@ Memory map (8-byte word addresses; every region starts on a 4096-word boundary, 
   FMAP_B   ping-pong feature map B, same size
   OUTPUT   final 8 x 8 x 425 int8 logits (int_ref feature-map layout)
   BIAS     biases of all 9 conv layers, 4 words per filter group (int_ref.pack_bias)
-  WEIGHTS  weights of all 9 conv layers (int_ref.pack_weights)
+  WEIGHTS  weights of all 9 conv layers (int_ref.pack_weights, k = (c * KS + ky) * KS + kx)
 Feature maps use the int_ref layout: word(y, xb, c) = base + (y * XB + xb) * C + c.
 Step i reads the buffer step i-1 wrote; the input image is in FMAP_A; the last conv writes OUTPUT.
 

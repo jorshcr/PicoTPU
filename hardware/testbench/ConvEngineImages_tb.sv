@@ -47,16 +47,17 @@ module ConvEngineImages_tb;
         $readmemh({"../testbench/data/image_tests/",name,".mem"},pixels);
         $readmemh({"../testbench/data/image_tests/",name,"_expected.mem"},expected);
         // Load filters once; reuse them across all seven tiles.
+        // Word k = (channel*3 + ky)*3 + kx (SpatialWindowGen k-order); weights.mem is [f][ky][kx][ch].
         for (int k=0; k<27; k++) begin
             word_data='0;
-            for (int f=0; f<3; f++) word_data[8*f +: 8]=weights[f*27+k];
+            for (int f=0; f<3; f++) word_data[8*f +: 8]=weights[f*27+((k/3)%3*3+k%3)*3+k/9];
             load_word(1,k,word_data);
         end
         for (int base=0; base<49; base+=8) begin
             rows=(49-base<8) ? 49-base : 8;
             for (int k=0; k<27; k++) begin
                 word_data='0;
-                ky=k/9; kx=(k/3)%3; channel=k%3;
+                channel=k/9; ky=(k/3)%3; kx=k%3;
                 for (int lane=0; lane<rows; lane++) begin
                     pos=base+lane; y=pos/7; x=pos%7;
                     word_data[8*lane +: 8]=pixels[((y+ky)*9+x+kx)*3+channel];

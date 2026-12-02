@@ -1,9 +1,10 @@
 `timescale 1ns / 1ps
 
 // InputTileLoader: im2col load of one input tile (output row y, x-block xb) into the input buffer.
-// Input buffer word k = (ky*KS + kx)*Cin + c holds the 8 pixels x = 8xb..8xb+7 shifted by kx-1.
-// For each kernel row inside the image, reads Cin words of each needed x-block (xb-1, xb, xb+1
-// for 3x3; xb for 1x1) into three stage RAMs, waits for every response, then writes KS*Cin words.
+// Input buffer word k = (c*KS + ky)*KS + kx holds the 8 pixels x = 8xb..8xb+7 shifted by kx-1
+// (the SpatialWindowGen k-order). For each kernel row, reads Cin words of each needed x-block
+// (xb-1, xb, xb+1 for 3x3; xb for 1x1) into three stage RAMs, waits for every response, then
+// writes the KS*Cin words of that kernel row: channel outer, kx inner, stride KS*KS per channel.
 // Blocks outside the image are marked invalid and read as zero.
 // Inputs: start pulse with y and xb, layer config, stage RAM writes routed by ReadRouter.
 // Outputs: memory read requests with their tags, input buffer writes, done pulse.
@@ -65,6 +66,7 @@ module InputTileLoader (
     logic [10:0] c_idx;
     logic [15:0] block_pos;
     logic [23:0] block_off, rd_addr;
+    logic [13:0] chan_k, gen_k; // buffer address of (c, ky, kx = 0) and of the current word
 
     logic builder_busy;
 
@@ -74,6 +76,8 @@ module InputTileLoader (
     wire [9:0] in_row = k3 ? row_plus_ky_latched - 10'd1 : row_plus_ky_latched;
     wire row_inside = !row_above && (in_row < {1'b0, height});
     wire [1:0] last_k = k3 ? 2'd2 : 2'd0;
+    wire [3:0] k_per_channel = k3 ? 4'd9 : 4'd1;            // KS*KS words per channel
+    wire [13:0] row_first_k = {11'b0, ky, 1'b0} + {12'b0, ky}; // ky*3; ky is 0 for 1x1
     wire [6:0] block_x = {1'b0, xb_latched} + {5'b0, blk} - 7'd1;
     logic blk_valid;
     always_comb begin
@@ -108,6 +112,8 @@ module InputTileLoader (
             block_pos <= 0;
             block_off <= 0;
             rd_addr <= 0;
+            chan_k <= 0;
+            gen_k <= 0;
         end else begin
             case (state)
                 IDLE: begin
@@ -168,20 +174,25 @@ module InputTileLoader (
                     if (req_ready && c_idx == cin - 1'b1) state <= BLOCK_SETUP;
                 end
                 WAIT_READS: begin
-                    // data path
+                    // data path, first word of this kernel row is (c = 0, ky, kx = 0)
                     c_idx <= 0;
                     kx <= 0;
+                    chan_k <= row_first_k;
+                    gen_k <= row_first_k;
 
                     // state transitions, every stage word has landed
                     if (router_idle) state <= GEN_WORDS;
                 end
                 GEN_WORDS: begin
-                    // data path, stage RAM read of channel c_idx for offset kx
-                    if (c_idx == cin - 1'b1) begin
-                        c_idx <= 0;
-                        kx <= kx + 1'b1;
-                    end else begin
+                    // data path, stage RAM read of channel c_idx for offset kx into word gen_k
+                    if (kx == last_k) begin
+                        kx <= 0;
                         c_idx <= c_idx + 1'b1;
+                        chan_k <= chan_k + {10'b0, k_per_channel};
+                        gen_k <= chan_k + {10'b0, k_per_channel};
+                    end else begin
+                        kx <= kx + 1'b1;
+                        gen_k <= gen_k + 1'b1;
                     end
 
                     // state transitions
@@ -211,7 +222,7 @@ module InputTileLoader (
         .clk(clk), .rst(rst), .clear(state == IDLE),
         .stage_we(stage_we), .stage_block(stage_block), .stage_index(stage_index),
         .stage_data(stage_data),
-        .rd_en(state == GEN_WORDS), .rd_index(c_idx[9:0]), .rd_sel(k3 ? kx : CENTER),
+        .rd_en(state == GEN_WORDS), .rd_index(c_idx[9:0]), .rd_sel(k3 ? kx : CENTER), .rd_k(gen_k),
         .left_valid(left_valid), .center_valid(center_valid), .right_valid(right_valid),
         .busy(builder_busy),
         .ibuf_we(ibuf_we), .ibuf_addr(ibuf_addr), .ibuf_data(ibuf_data)
