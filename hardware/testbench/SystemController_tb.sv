@@ -44,7 +44,7 @@ module SystemController_tb;
     wire [4:0] step_index,error_step;
     wire model_commit=0, frame_commit=0, frame_abort=0, export_commit=0;
     wire [3:0] state_code;
-    SystemCore #(.TABLE_FILE("network_smoke.mem"),.NUM_STEPS(3),.BUTTON_CYCLES(3)) dut
+    SystemCore #(.TABLE_FILE("../testbench/network_smoke.mem"),.NUM_STEPS(3),.BUTTON_CYCLES(3)) dut
         (.*);
     always @(posedge ui_clk) begin
         tick <= tick+1;
@@ -133,7 +133,7 @@ module SystemController_tb;
         end
         end
         wait(frame_armed);
-        $display("PASS network: planar convolution, stride-2 and stride-1 pooling"); $finish;
+        $display("PASS system: model upload, two frames captured, run, planar conv and pooling checked, read back"); $finish;
     end
     initial begin #2000000; $fatal(1,"timeout"); end
 endmodule

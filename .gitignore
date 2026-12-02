@@ -1,0 +1,27 @@
+# Vivado outputs: rebuild with hardware/board/build_PicoTPU_Top.tcl instead of committing them.
+# Files already in the repository (hardware/PicoTPU_Top.bit, reports/pico_100mhz_routed/*.rpt)
+# stay tracked; these rules only keep new builds out.
+*.bit
+*.dcp
+*.rpt
+*.jou
+*.str
+*.wdb
+*.pb
+*.xpr
+vivado*.log
+vivado*.jou
+.Xil/
+build/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+*.srcs/
+hardware/board/reports/
+
+# Simulation outputs (hardware/scripts/run_tb.sh) and generated testbench data
+hardware/sim/
+hardware/testbench/data/planar_*/
