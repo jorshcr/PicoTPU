@@ -10,7 +10,7 @@ One frame at a time: send, then wait for its response. A frame with no response 
 bytes, timed out on the FPGA after ~200 ms) is retried.
 
 Usage (3 Mbaud default; --loopback-sim uses BridgeModel instead of a serial port):
-  fpga_link.py --port /dev/ttyUSB1 ping | status | start
+  fpga_link.py --port /dev/ttyUSB1 ping | status | start [--mode N]
   fpga_link.py --port COM5 memtest --mbytes 16
   fpga_link.py --port COM5 upload models/tiny-yolov2-int8/model_256.bin
   fpga_link.py --port COM5 image some.jpg
@@ -108,20 +108,32 @@ def ping(link):
 
 
 def status(link):
-    """Status byte from the system (uart_test_top: bit 0 = MIG calibration done)."""
+    """Status byte from the system (uart_test_top: bit 0 = MIG calibration done; system_top:
+    see decode_status)."""
     extra, _ = transact(link, STATUS, n_extra=1)
     return extra[0]
 
 
+SYSTEM_STATES = ['INIT', 'WAIT_MODEL', 'READY', 'START_CAPTURE', 'WAIT_CAPTURE', 'START_PREP',
+                 'WAIT_PREP', 'CAPTURED', 'START_RUN', 'WAIT_RUN', 'DONE']
+CAPTURE_ERROR_STEP = 15
+
+
 def decode_status(byte):
-    """Status bits as planned for the inference system: calib, busy, done, error, step."""
-    return {'calib_done': bool(byte & 1), 'busy': bool(byte & 2), 'done': bool(byte & 4),
-            'error': bool(byte & 8), 'error_step': byte >> 4}
+    """system_top STATUS byte (hardware/rtl/SystemController.sv): [3:0] state code, or the
+    error step while the error bit is set (15 = capture error), [4] last run done without
+    error, [5] error, [6] model loaded, [7] a prepared frame is waiting to run."""
+    error = bool(byte & 0x20)
+    code = byte & 0x0F
+    return {'state': 'READY' if error else (SYSTEM_STATES[code] if code < len(SYSTEM_STATES) else code),
+            'done': bool(byte & 0x10), 'error': error, 'error_step': code if error else None,
+            'model_loaded': bool(byte & 0x40), 'frame_ready': bool(byte & 0x80)}
 
 
-def start(link):
-    """Pulse the bridge's start output."""
-    transact(link, START)
+def start(link, mode=0):
+    """Pulse the bridge's start output; mode goes in the address field (SystemController:
+    1 MODEL_LOADED, 2 CAPTURE, 3 RUN, 4 CAPTURE_RUN; ignored by the test designs)."""
+    transact(link, START, addr=mode)
 
 
 def write_block(link, addr, data):
@@ -242,10 +254,14 @@ class BridgeModel:
         self.inbuf = bytearray()
         self.outbuf = bytearray()
         self.start_pulses = 0
+        self.start_modes = []
         self.frames = 0
         self.wire_seconds = 0.0
         self.corrupt_next = False
         self.drop_next = False
+
+    def on_start(self, mode):
+        """Hook for system models: called after the ACK of a START with its mode byte."""
 
     def write(self, data):
         data = bytearray(data)
@@ -308,7 +324,9 @@ class BridgeModel:
             self._respond(cmd, ACK, bytes([self.status_byte]))
         elif cmd == START:
             self.start_pulses += 1
+            self.start_modes.append(addr & 0xFF)
             self._respond(cmd, ACK)
+            self.on_start(addr & 0xFF)
         elif cmd == WRITE:
             self.mem[8 * addr:8 * addr + len(payload)] = payload
             self._respond(cmd, ACK)
@@ -333,7 +351,8 @@ def main():
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('ping')
     sub.add_parser('status')
-    sub.add_parser('start')
+    st = sub.add_parser('start')
+    st.add_argument('--mode', type=int, default=0, help='system_top: 1 model loaded, 2 capture, 3 run, 4 both')
     m = sub.add_parser('memtest')
     m.add_argument('--mbytes', type=int, default=16)
     u = sub.add_parser('upload')
@@ -355,8 +374,8 @@ def main():
         s = status(link)
         print(f'STATUS {s:#04x} {decode_status(s)}')
     elif args.cmd == 'start':
-        start(link)
-        print('START sent')
+        start(link, args.mode)
+        print(f'START sent (mode {args.mode})')
     elif args.cmd == 'memtest':
         sys.exit(1 if memtest(link, args.mbytes) else 0)
     elif args.cmd == 'upload':

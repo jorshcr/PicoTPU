@@ -19,6 +19,7 @@ module UartDdrBridge_tb;
     wire uart_tx_pin;
     logic [7:0] status_in = 8'hA3;
     wire start_pulse, rx_byte, tx_active, last_nak, frame_lost;
+    wire [7:0] start_mode;
     wire [15:0] frames_received;
 
     wire br_req_valid, br_req_we;
@@ -64,8 +65,10 @@ module UartDdrBridge_tb;
     always @(negedge clk) if (rsp_valid[0] || rsp_valid[1] || rsp_valid[3]) $fatal(1, "Response routed to an idle arbiter port");
 
     int start_pulses = 0, frames_lost = 0, frames_sent = 0;
+    logic [7:0] last_start_mode = 0;
     always @(posedge clk) begin
         if (start_pulse) start_pulses <= start_pulses + 1;
+        if (start_pulse) last_start_mode <= start_mode;
         if (frame_lost) frames_lost <= frames_lost + 1;
     end
 
@@ -182,10 +185,11 @@ module UartDdrBridge_tb;
         if (extra[0] != 8'hA3) $fatal(1, "FAIL: STATUS %h", extra[0]);
         $display("PASS status: status byte a3");
 
-        send_frame(8'h04, 0, 0, none);
+        send_frame(8'h04, 24'h000003, 0, none);
         read_response(8'h04, 8'h06, 0, 0, extra, data);
         if (start_pulses != 1) $fatal(1, "FAIL: %0d start pulses", start_pulses);
-        $display("PASS start: one start pulse");
+        if (last_start_mode != 8'd3) $fatal(1, "FAIL: start_mode %0d, expected 3", last_start_mode);
+        $display("PASS start: one start pulse, start_mode 3 from the address field");
 
         // Bad checksum: NAK reason 1 and DDR untouched
         payload = {};

@@ -153,7 +153,12 @@ def mem_line(row):
 
 def net_from_ddr(bin_path, layout):
     """Network steps rebuilt from model_256.bin bytes and the layer table (for self-checks)."""
-    words = np.fromfile(bin_path, dtype='<u8')
+    return net_from_words(np.fromfile(bin_path, dtype='<u8'), layout)
+
+
+def net_from_words(words, layout):
+    """Network steps rebuilt from the model's uint64 DDR words (model_bin base onward) and the
+    layer table."""
     base = layout['model_bin']['base_word']
     net = []
     for row in layout['steps']:

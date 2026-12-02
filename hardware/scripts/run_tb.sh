@@ -8,8 +8,8 @@
 # Simulations run from hardware/sim, because testbenches read fixtures via
 # ../testbench/data/... and the plot scripts read their CSV outputs from there.
 # Testbench support files (testbench/*.sv not ending in _tb.sv, e.g. MigUiModel.sv) are
-# compiled with every testbench, as are hardware/board/mig_test/*.sv except *_top.sv (those
-# instantiate Vivado IP).
+# compiled with every testbench, as are hardware/board/mig_test/*.sv and
+# hardware/board/system/*.sv except *_top.sv (those instantiate Vivado IP).
 # A testbench passes when it builds, exits 0, and prints a line starting PASS.
 # It is skipped (not failed) when it exits 0 and prints a line starting SKIP instead, e.g.
 # InferenceCore_real without its generated data. A summary line ends the run.
@@ -33,7 +33,7 @@ support=()
 for f in "$hw_dir"/testbench/*.sv; do
     case "$f" in *_tb.sv) ;; *) support+=("$f") ;; esac
 done
-for f in "$hw_dir"/board/mig_test/*.sv; do
+for f in "$hw_dir"/board/mig_test/*.sv "$hw_dir"/board/system/*.sv; do
     case "$f" in *_top.sv) ;; *) support+=("$f") ;; esac
 done
 

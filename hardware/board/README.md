@@ -14,6 +14,17 @@ Scripts in this folder run in Vivado 2024.1 batch mode. They write reports to `r
 | `build_camera_test.tcl` | Full build of the OV7670 camera test design `camera_test_top` |
 | `camera_test/` | Camera test RTL and `camera_test.xdc` (blocks simulated by `Ov7670Capture_tb`, `FramePrep_tb`, `Ov7670Sccb_tb`) |
 | `mig_test/` | DDR2 test RTL and `mig_test.xdc` (simulated by `hardware/testbench/MigTestCore_tb.sv`) |
+| `build_system.tcl` | Full build of the complete demo `system_top` (camera, FramePrep, InferenceCore, UART) |
+| `system/` | Demo RTL (`system_top`, `SystemCore`) and `system.xdc` (`SystemCore` simulated by `hardware/testbench/SystemCore_tb.sv`) |
+
+## Bring-up order
+
+Bring the board up one design at a time; each one adds a block to the last, so a failure points to the new block. All are built from `hardware/board` with `vivado -mode batch -source <script>` and programmed with `program_board.tcl -tclargs build/<name>_top.bit`.
+
+1. **mig_test** (`build_mig_test.tcl`, section "Steps, in order" below). Passing: LED0 on (DDR2 calibrated), the left display digits count passes, the right digits stay `0000`, LED2 stays off.
+2. **uart_test** (`build_uart_test.tcl`, section "USB-UART to DDR2 link"). Passing: `fpga_link.py ping` prints `PING ok: YOLO version 1`, `memtest --mbytes 16` prints `0 mismatched words`, and `upload` of `model_256.bin` finishes with every block verified.
+3. **camera_test** (`build_camera_test.tcl`, section "OV7670 camera to DDR2"). Passing: LED0 and LED1 on, BTNC lights LED2, BTNU lights LED3, LED4 stays off, and `show_frame.py` saves a picture that looks right (colors, orientation) and prints `0 of 24576 words differ (bit-exact)`.
+4. **system** (`build_system.tcl`, section "Full demo" at the end). Passing: `demo.py upload` ends with `STATUS 0x42: READY; model loaded`, `demo.py run --check` prints the detections, about 650 ms of inference time and `MATCH`, and the right display digits show about `0652` (652 ms is the simulated time at 81.25 MHz).
 
 ## Steps, in order
 
@@ -206,3 +217,66 @@ This design configures the OV7670 over SCCB, captures one 640 x 480 RGB565 frame
    - The Slice LUTs, Slice Registers, Block RAM Tile, DSPs, Bonded IOB and MMCME2_ADV rows of `reports/camera_test_utilization.txt`.
    - Any CRITICAL WARNING or ERROR lines from `reports/build_camera_test.log`.
    - If the image looks wrong: whether the colors are swapped (red and blue), shifted, or the picture is noise. These point to different causes: the RGB565 byte order, the data pins, or PCLK.
+
+## Full demo (system_top)
+
+`system_top` runs the whole demo: the camera frame goes through `FramePrep` into `InferenceCore`, and `software/host/demo.py` uploads the model and shows the detections. It uses the camera wiring from the previous section (the same pin block, marked to confirm, is at the top of `system/system.xdc`).
+
+1. **Build** (about 20 to 40 minutes):
+   ```
+   cd hardware/board
+   vivado -mode batch -source build_system.tcl -log reports/build_system.log -journal reports/build_system.jou
+   ```
+   The bitstream lands in `build/system_top.bit`. The reports, all after routing, are `reports/system_utilization.txt`, `system_timing_summary.txt`, `system_worst_paths.txt` (10 worst setup paths), `system_clocks.txt` and `system_clock_slack.txt` (WNS and TNS per clock).
+
+2. **Program:**
+   ```
+   vivado -mode batch -source program_board.tcl -tclargs build/system_top.bit -log reports/program.log -journal reports/program.jou
+   ```
+   LED0 lights within a second (DDR2 calibrated). The left display digits go from `0000` to `0001` about 0.1 s later: the camera is configured and the board waits for the model.
+
+3. **Upload the model**, from `software/`, replacing PORT:
+   ```
+   .venv/bin/python host/demo.py --port PORT upload
+   ```
+   This sends `models/tiny-yolov2-int8/model_256.bin` (11.3 MB) with every 4 KB block read back and checked, about 81 s at 3 Mbaud (`--fast` skips the read-back, about 40 s), then sends MODEL_LOADED. It ends with `STATUS 0x42: READY; model loaded`; LED1 lights and the display shows state `0002`. After CPU_RESET or reprogramming, upload again: the controller forgets MODEL_LOADED, and DDR2 contents are not guaranteed across a MIG reset.
+
+4. **Capture and run**, either way:
+   - **Buttons:** BTNC captures a frame and prepares it (LED2 lights), a second BTNC runs the network. BTNU does both in one press. Then read the result with `demo.py --port PORT run --button`, started before the press.
+   - **PC:** `.venv/bin/python host/demo.py --port PORT run --check` sends CAPTURE, waits for the prepared frame, sends RUN and polls STATUS until done.
+
+   `run` reads back the frame and the 8 x 8 x 425 output, decodes them with `quantize_int8.py`'s region decoder and NMS, prints each detection and the inference time measured from the PC, and saves `demo_out/frame.npy`, `output.npy`, `frame.png` and `detections.png` (boxes and COCO labels), then shows the picture (`--no-show` to skip). `--check` also runs the offline check below.
+
+5. **Offline check:** `.venv/bin/python host/demo.py offline` runs `int_ref.run_network` on `demo_out/frame.npy` and compares the result with `demo_out/output.npy` byte for byte. It prints `MATCH`, or the number of differing bytes and the first mismatching index (y, x, channel) with both values.
+
+**LEDs and display:**
+
+| | Meaning |
+|---|---|
+| LED0 | DDR2 calibration done |
+| LED1 | model loaded (MODEL_LOADED received) |
+| LED2 | a captured and prepared frame is waiting to run |
+| LED3 | the network is running |
+| LED4 | the last run finished without error |
+| LED5 | error: capture error or network error (STATUS gives which) |
+| Left 4 digits | controller state: 0 INIT, 1 WAIT_MODEL, 2 READY, 3 START_CAPTURE, 4 WAIT_CAPTURE, 5 START_PREP, 6 WAIT_PREP, 7 CAPTURED, 8 START_RUN, 9 WAIT_RUN, A DONE |
+| Right 4 digits | last inference time in milliseconds (decimal, counted in ui_clk cycles; it counts up during a run) |
+
+The STATUS byte (`fpga_link.py --port PORT status`, or the first line `demo.py` prints) is: bits 3:0 the state code, or the error step while bit 5 is set; bit 4 last run done; bit 5 error; bit 6 model loaded; bit 7 frame ready. Error step 0 to 14 is the network step that failed, 15 a capture error.
+
+**Troubleshooting:**
+- **Calibration never completes (LED0 stays off):** the DDR2 or its clocks. Press CPU_RESET; if it still fails, go back to mig_test, which has to pass first.
+- **SCCB never done (LED0 on, display stuck at `0000`):** the SCCB master only sends; it does not wait for the camera to acknowledge, so it finishes about 70 ms after calibration whether a camera is connected or not. A display stuck at `0000` therefore means the design itself is not running: check that `system_top.bit` was programmed, and look for CRITICAL WARNINGs in `reports/build_system.log`. A camera that ignored its configuration shows up later, as a capture that never finishes or a wrong picture.
+- **Capture never finishes (display stuck at `0004`):** no VSYNC or PCLK from the camera. Check XCLK (24 MHz on the XCLK pin), the power, RESET (high), PWDN (low) and the PCLK and VSYNC wiring against the pin table; camera_test should pass first.
+- **Capture error (LED5, STATUS error step 15):** the FIFO overflowed or a frame ended early (VSYNC during the frame). A short frame usually means a noisy PCLK or VSYNC: check the wiring and ground. Run camera_test and `show_frame.py` to look at the frame itself.
+- **Network error (LED5, STATUS error step 0 to 14):** that step's engine rejected its layer table row. The table is built into the bitstream from `hardware/rtl/layer_table_256.mem`, so rebuild after any change to the model export (`software/golden/export_ddr.py`), and paste the step number.
+- **Output mismatch (`demo.py offline` prints MISMATCH):**
+  1. Upload again without `--fast`, so every block is read back.
+  2. Check the frame preparation alone: `fpga_link.py --port PORT start --mode 2` captures and prepares without running, then `show_frame.py --port PORT` compares the input map with `int_ref.frame_prep` (after a run the input map has been overwritten by later steps). `show_frame.py` decodes the STATUS byte with camera_test's bits, so ignore its first line here.
+  3. If both are fine, paste the MISMATCH line and the frame (`demo_out/frame.npy`).
+
+**What to paste back:**
+- The full output of `demo.py upload` and `demo.py run --check`, and `detections.png`.
+- The display's right digits after a run.
+- `reports/system_clock_slack.txt` (whole file), the first path of `reports/system_worst_paths.txt`, and the Slice LUTs, Slice Registers, Block RAM Tile, DSPs and Bonded IOB rows of `reports/system_utilization.txt`.
+- Any CRITICAL WARNING or ERROR lines from `reports/build_system.log`.

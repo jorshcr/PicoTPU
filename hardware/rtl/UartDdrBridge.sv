@@ -11,7 +11,8 @@
 // a NAK means nothing was written. The ACK follows the last accepted write request.
 // READ data is streamed: reads are issued while earlier words are sent, with reads in flight
 // limited to the free space of a 32-word FIFO (and to 15), so responses are never blocked.
-// START pulses start_pulse for one clock. The host sends the next frame only after the
+// START pulses start_pulse for one clock, with start_mode = the low byte of the frame's address
+// field (SystemController's command mode; designs without modes ignore it). The host sends the next frame only after the
 // response to the previous one.
 // Timing: UART-bound, 10 * CLKS_PER_BIT clocks per byte in each direction.
 
@@ -28,6 +29,7 @@ module UartDdrBridge #(
     // System interface
     input  logic [7:0] status_in,
     output logic start_pulse,
+    output logic [7:0] start_mode,     // START frame's address bits 7:0, valid with start_pulse
 
     // Activity for LEDs and the display
     output logic rx_byte,              // one clock per received byte
@@ -103,6 +105,7 @@ module UartDdrBridge #(
     assign m_req_addr = addr_latched + {8'b0, word_index};
     assign m_req_wdata = buf_rd_data;
     assign start_pulse = (state == RESPOND) && ok_latched && (cmd_latched == CMD_START);
+    assign start_mode = addr_latched[7:0];
     assign rx_byte = rx_valid;
     assign frame_lost = frame_dropped;
     assign tx_active = !tx_ready;

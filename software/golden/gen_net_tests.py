@@ -24,11 +24,12 @@ CONVS = [(16, 3, 1, 2), (24, 3, 1, 2), (32, 3, 1, 2), (40, 3, 1, 2), (48, 3, 1, 
          (64, 3, 1, 1), (96, 3, 1, 0), (64, 3, 1, 0), (45, 1, 0, 0)]
 
 
-def build_net(rng, x):
-    """Random network steps for input x [SIZE,SIZE,3]; shifts fitted to x. Returns (net, maps)."""
+def build_net(rng, x, convs=CONVS):
+    """Random network steps for input x [H,W,3] from convs (Cout, KS, leaky, pool stride);
+    shifts fitted to x. Returns (net, maps)."""
     net, maps = [], []
     cin = x.shape[2]
-    for cout, ks, act, pool in CONVS:
+    for cout, ks, act, pool in convs:
         w = rng.integers(-64, 64, (cout, cin, ks, ks), dtype=np.int8)
         b = rng.integers(-2**12, 2**12, cout).astype(np.int32)
         biased = int_ref.conv_accumulate(x, w) + b.astype(np.int64)

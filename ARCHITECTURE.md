@@ -172,6 +172,16 @@ The camera path brings one frame into DDR and turns it into the network input; `
   - It shares port 3 with capture through a mux that selects FramePrep while it is busy; the two never run at the same time.
 - The hardware input path costs a little accuracy against the BGR nearest-neighbour path: on the 100-image val2017 set, F1 is 27.48% against 28.15% (eval_network.py).
 
+## Full system (system_top, SystemController)
+
+`hardware/board/system/SystemCore.sv` joins the camera path, `InferenceCore` and `UartDdrBridge` on one MemArbiter: port 0 conv, port 1 pool, port 2 the UART bridge, port 3 capture or FramePrep through the mux.
+
+- `SystemController` (ui_clk) sequences the demo. Its states, with the codes shown on the display and in STATUS: 0 INIT (wait for DDR2 calibration and the SCCB table), 1 WAIT_MODEL, 2 READY, 3 START_CAPTURE, 4 WAIT_CAPTURE, 5 START_PREP, 6 WAIT_PREP, 7 CAPTURED, 8 START_RUN, 9 WAIT_RUN, A DONE (then back to READY).
+- Commands reuse the bridge's START frame, with a mode in its address field: 1 MODEL_LOADED, 2 CAPTURE, 3 RUN, 4 CAPTURE_RUN. BTNC captures in READY and runs in CAPTURED; BTNU captures and runs.
+- STATUS byte: bits 3:0 the state code, or the error step while bit 5 (error) is set (15 = capture error); bit 4 last run done; bit 6 model loaded; bit 7 frame ready.
+- The run time is counted in ui_clk cycles and shown in milliseconds; the PC measures its own time from the STATUS polls.
+- `SystemCore_tb` runs the whole flow (SCCB, model upload over the UART, MODEL_LOADED, two BTNC presses, STATUS polling, output read back) with a reduced 256 x 256 network and checks the output against int_ref.
+
 ## Design decisions (dev and master merge, 2026-12-02)
 
 Agreed between both contributors when master (6428300..cf58a7f) was merged into dev.
