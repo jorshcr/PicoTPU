@@ -1,5 +1,5 @@
 // Systolic Array, an array of MACs
-// Eight spatial rows by sixteen output-filter columns.
+// Eight spatial rows by twenty-four output-filter columns.
 // AxB array
 // 00 01 02 ...
 // 10 11 12 ...
@@ -12,13 +12,13 @@ module SystolicArray (
     input clk, rst, en, clear,
 
     input logic signed [7:0] inputA [0:7],
-    input logic signed [7:0] inputB [0:15],
+    input logic signed [7:0] inputB [0:23],
 
-    output logic signed [31:0] arrayAcc [0:7][0:15]
+    output logic signed [31:0] arrayAcc [0:7][0:23]
 );
 
-wire signed [7:0] aLink [0:7][0:16]; // connecting wires across rows
-wire signed [7:0] bLink [0:8][0:15]; // connecting down columns
+wire signed [7:0] aLink [0:7][0:24]; // connecting wires across rows
+wire signed [7:0] bLink [0:8][0:23]; // connecting down columns
 
 genvar i, row, col;
 generate 
@@ -52,7 +52,7 @@ generate
         end
     end
 
-    for (i = 0; i < 16; i = i + 1) begin : b_delays
+    for (i = 0; i < 24; i = i + 1) begin : b_delays
         if (i == 0) begin : direct_input
             assign bLink[0][i] = inputB[i];
         end else begin : delayed_input
@@ -82,7 +82,7 @@ generate
 
     // MACs creation
     for (row = 0; row < 8; row = row + 1) begin 
-        for (col = 0; col < 16; col = col + 1) begin
+        for (col = 0; col < 24; col = col + 1) begin
             MAC mac (
             .clk(clk), .rst(rst), .en(en), .clear(clear),
             .inA(aLink[row][col]), .inB(bLink[row][col]), 

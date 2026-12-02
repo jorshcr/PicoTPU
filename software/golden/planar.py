@@ -7,10 +7,10 @@ Memory map (from hardware/rtl/planar_network_<size>.mem, CameraFrameWriter.sv, S
   FRAME     0x0000000  raw camera crop, size x size RGB565, 4 pixels per 8-byte word,
                        pixel i of a word in bits [16i+15:16i] (int_ref.pack_frame)
   MAP_A     0x1000000  network input (written by CameraFrameWriter), then even-step outputs
-  BIASES    0x1400000  16 little-endian int32 per filter group (64 bytes), layers in order
+  BIASES    0x1400000  24 little-endian int32 per filter group (96 bytes), layers in order
   MAP_B     0x1800000 (416) / 0x1200000 (256)  odd-step outputs; the final output is here
   WEIGHTS   0x2000000  per conv layer, per filter group: packed INT8 vectors
-                       ((c, ky, kx) order, 16 filters per word), padded to 16 bytes
+                       ((c, ky, kx) order, 24 filters per word), padded to 16 bytes
 Feature maps are planar: byte(c, y, x) = base + (c * H + y) * P + x, P = W rounded up to 16.
 Bytes x >= W of a row are padding and are not part of the result.
 Network input: camera_prep(frame) = int_ref.frame_prep(frame, size) on the size x size crop
@@ -84,16 +84,18 @@ def camera_prep(frame):
 
 
 def weight_group_bytes(cin, ks):
-    """One 128-bit weight vector per MAC feed clock."""
-    return cin * ks * ks * 16
+    """Bytes per 24-filter group, rounded to a MIG beat."""
+    return pitch(cin * ks * ks * 24)
 
 
 def pack_filter_group_data(weights, bias):
     cout, cin, ky, kx = weights.shape
-    pad = (-cout) % 16
+    pad = (-cout) % 24
     padded = np.pad(weights, ((0, pad), (0, 0), (0, 0), (0, 0)))
-    vectors = padded.reshape(-1, 16, cin, ky, kx).transpose(0, 2, 3, 4, 1)
-    return vectors.astype(np.int8).tobytes(), np.pad(bias, (0, pad)).astype('<i4').tobytes()
+    vectors = padded.reshape(-1, 24, cin, ky, kx).transpose(0, 2, 3, 4, 1)
+    groups = vectors.reshape(-1, cin * ky * kx * 24)
+    packed = np.pad(groups, ((0, 0), (0, -groups.shape[1] % 16)))
+    return packed.astype(np.int8).tobytes(), np.pad(bias, (0, pad)).astype('<i4').tobytes()
 
 
 def table_row(step):
@@ -189,13 +191,14 @@ def net_from_ddr(read, rows):
         if r['pool']:
             net.append({'type': 'pool', 'stride': r['stride']})
             continue
-        groups = -(-r['cout'] // 16)
+        groups = -(-r['cout'] // 24)
         size = groups * weight_group_bytes(r['cin'], r['ks'])
-        vectors = np.frombuffer(read(r['wt'], size), np.int8).reshape(
-            groups, r['cin'], r['ks'], r['ks'], 16)
+        vectors = np.frombuffer(read(r['wt'], size), np.int8).reshape(groups, -1)
+        vectors = vectors[:, :24 * r['cin'] * r['ks']**2].reshape(
+            groups, r['cin'], r['ks'], r['ks'], 24)
         weights = vectors.transpose(0, 4, 1, 2, 3).reshape(-1, r['cin'], r['ks'], r['ks'])
         net.append({'type': 'conv', 'w': weights[:r['cout']],
-                    'b': np.frombuffer(read(r['bi'], 64 * groups), '<i4')[:r['cout']],
+                    'b': np.frombuffer(read(r['bi'], 96 * groups), '<i4')[:r['cout']],
                     'shift': r['shift'], 'act': bool(r['act'])})
     return net
 

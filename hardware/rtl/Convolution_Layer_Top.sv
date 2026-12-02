@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 // Runs one unpooled convolution layer from DDR read through masked writeback.
-// During FEED, the engine consumes eight activations and sixteen weights per clk.
+// During FEED, the engine consumes eight activations and twenty-four weights per clk.
 // Hold layer configuration stable from start through done. Map destinations
 // must be disjoint from live inputs. Filter and bias groups begin on 16B boundaries.
 module Convolution_Layer_Top (
@@ -39,7 +39,7 @@ module Convolution_Layer_Top (
 
     // Filter group addresses
     wire [13:0] k_words = kernel_3x3 ? d_in * 9 : d_in;
-    wire [27:0] weight_bytes = {10'd0,k_words,4'b0};
+    wire [27:0] weight_bytes = {10'd0,k_words,4'b0} + {11'd0,k_words,3'b0};
     logic [26:0] group_weight, group_bias;
     logic prev_weight;
 
@@ -54,10 +54,10 @@ module Convolution_Layer_Top (
     // DDR transfers and engine lanes
     logic weight_wr_en, bias_wr_en;
     logic [13:0] weight_wr_addr;
-    logic [127:0] weight_wr_data;
-    logic [3:0] bias_addr;
+    logic [191:0] weight_wr_data;
+    logic [4:0] bias_addr;
     logic signed [31:0] bias_data;
-    wire signed [7:0] input_data [0:7], weight_data [0:15], results [0:7][0:15];
+    wire signed [7:0] input_data [0:7], weight_data [0:23], results [0:7][0:23];
 
     for (genvar i=0; i<8; i++)
         assign input_data[i] = input_word[8*i +: 8];
@@ -72,7 +72,7 @@ module Convolution_Layer_Top (
                 group_bias <= bias_base;
             end else if (prev_weight && !load_weight) begin
                 group_weight <= group_weight + ((weight_bytes + 15) & ~28'd15);
-                group_bias <= group_bias + 64;
+                group_bias <= group_bias + 96;
             end
         end
     end

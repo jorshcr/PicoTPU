@@ -10,13 +10,13 @@ module Layer_Memory_Interface (
     // Top Level Inputs/Outputs to other Control
     // Layer_Controller read descriptor: hold stable through acknowledgment.
     input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
-    input  logic [27:0] byte_count, // Positive, in range; weights in 16-byte words, up to 144 KiB
+    input  logic [27:0] byte_count, // Positive, in range; weights in 24-byte words, up to 216 KiB
     // Input batch: byte_count per channel-row, distance between channel planes.
     // Zero extra rows is the original single-row transfer.
     input logic [10:0] extra_rows,
     input logic [26:0] plane_stride_bytes,
 
-    // Separate aligned DDR address of sixteen little-endian INT32 biases.
+    // Separate aligned DDR address of twenty-four little-endian INT32 biases.
     // Keep it stable with the weight descriptor until weight_load_done.
     input logic [26:0] bias_base_byte,
 
@@ -31,7 +31,7 @@ module Layer_Memory_Interface (
     input logic [26:0] first_byte, channel_stride,
     input logic [3:0] positions,
     input logic [4:0] filters,
-    input logic signed [7:0] results [0:7][0:15],
+    input logic signed [7:0] results [0:7][0:23],
 
     // MIG write data (ui_clk)
     input logic app_wdf_rdy,
@@ -52,11 +52,11 @@ module Layer_Memory_Interface (
     // Weight BRAM write port (engine_clk)
     output logic weight_wr_en,
     output logic [13:0] weight_wr_addr,
-    output logic [127:0] weight_wr_data,
+    output logic [191:0] weight_wr_data,
 
     // One signed INT32 bias per filter, written on engine_clk.
     output logic bias_wr_en,
-    output logic [3:0] bias_addr,
+    output logic [4:0] bias_addr,
     output logic signed [31:0] bias_data,
 
     // Layer_Controller window request and address query (engine_clk)
@@ -106,13 +106,13 @@ module Layer_Transfer_Controller (
     // Top Level Inputs/Outputs to other Control
     // Layer_Controller read descriptor: hold stable through acknowledgment.
     input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
-    input  logic [27:0] byte_count, // Positive, in range; weights in 16-byte words, up to 144 KiB
+    input  logic [27:0] byte_count, // Positive, in range; weights in 24-byte words, up to 216 KiB
     // Input batch: byte_count per channel-row, distance between channel planes.
     // Zero extra rows is the original single-row transfer.
     input logic [10:0] extra_rows,
     input logic [26:0] plane_stride_bytes,
 
-    // Separate aligned DDR address of sixteen little-endian INT32 biases.
+    // Separate aligned DDR address of twenty-four little-endian INT32 biases.
     // Keep it stable with the weight descriptor until weight_load_done.
     input logic [26:0] bias_base_byte,
 
@@ -139,11 +139,11 @@ module Layer_Transfer_Controller (
     // Weight BRAM write port (engine_clk)
     output logic weight_wr_en,
     output logic [13:0] weight_wr_addr,
-    output logic [127:0] weight_wr_data,
+    output logic [191:0] weight_wr_data,
 
     // One signed INT32 bias per filter, written on engine_clk.
     output logic bias_wr_en,
-    output logic [3:0] bias_addr,
+    output logic [4:0] bias_addr,
     output logic signed [31:0] bias_data,
 
     // Input row writer (engine_clk)
@@ -195,7 +195,7 @@ module Layer_Transfer_Controller (
     MIG_Read_Engine ddr_reader (
         .ui_clk(clk), .start(read_start), .is_weight(state == START_WEIGHT), .is_bias(bias_start),
         .base_byte(bias_start ? read_desc_ui.bias_base_byte : read_desc_ui.base_byte),
-        .byte_count(bias_start ? 28'd64 : read_desc_ui.byte_count),
+        .byte_count(bias_start ? 28'd96 : read_desc_ui.byte_count),
         .extra_rows(read_desc_ui.extra_rows), .plane_stride_bytes(read_desc_ui.plane_stride_bytes),
         .done(read_done), .*
     );

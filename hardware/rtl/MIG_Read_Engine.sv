@@ -36,11 +36,11 @@ module MIG_Read_Engine (
     // Weight BRAM write port (engine_clk)
     output logic weight_wr_en,
     output logic [13:0] weight_wr_addr,
-    output logic [127:0] weight_wr_data,
+    output logic [191:0] weight_wr_data,
 
     // One signed INT32 bias per filter, written on engine_clk.
     output logic bias_wr_en,
-    output logic [3:0] bias_addr,
+    output logic [4:0] bias_addr,
     output logic signed [31:0] bias_data,
 
     // Input row writer (engine_clk)
@@ -167,14 +167,38 @@ module MIG_Read_Engine (
     assign row_bytes = fifo_out[132:128];
     assign row_last = fifo_out[133];
     assign row_valid = available && !fifo_out[135] && !fifo_out[134];
-    assign weight_wr_en = available && fifo_out[134];
-    assign weight_wr_data = row_data;
+    // Three MIG beats carry two 24-byte vectors. For odd K the last
+    // vector finishes on JOIN_LOW; its eight padding bytes are discarded.
+    typedef enum logic [1:0] {SAVE_BEAT, JOIN_LOW, JOIN_HIGH} weight_phase_t;
+    weight_phase_t weight_phase;
+    logic [127:0] weight_carry;
+    wire weight_beat = available && fifo_out[134];
+    assign weight_wr_en = weight_beat && weight_phase != SAVE_BEAT;
+    assign weight_wr_data = weight_phase == JOIN_LOW
+                          ? {row_data[63:0], weight_carry}
+                          : {row_data, weight_carry[63:0]};
+    always_ff @(posedge engine_clk) begin
+        if (engine_rst) weight_phase <= SAVE_BEAT;
+        else if (weight_beat) begin
+            case (weight_phase)
+                SAVE_BEAT: begin
+                    weight_carry <= row_data;
+                    weight_phase <= JOIN_LOW;
+                end
+                JOIN_LOW: begin
+                    weight_carry[63:0] <= row_data[127:64];
+                    weight_phase <= row_last ? SAVE_BEAT : JOIN_HIGH;
+                end
+                JOIN_HIGH: weight_phase <= SAVE_BEAT;
+            endcase
+        end
+    end
     assign bias_wr_en = available && fifo_out[135];
     assign bias_data = row_data[32*bias_addr[1:0] +: 32];
     assign fifo_pop = (bias_wr_en && bias_addr[1:0] == 3) || (row_valid && row_ready) ||
-                      weight_wr_en;
+                      weight_beat;
 
-    // Weight transfers contain whole 128-bit words and start at BRAM word 0.
+    // Weight transfers contain whole 192-bit words and start at BRAM word 0.
     // Row writer holds tile_inputs_ready high once this tile can feed PRIME.
     always_ff @(posedge engine_clk) begin
         if (engine_rst) begin
@@ -185,7 +209,7 @@ module MIG_Read_Engine (
             commit_toggle <= 0;
         end else begin
             if (bias_wr_en) begin
-                bias_addr <= bias_addr + 1'b1;
+                bias_addr <= row_last && fifo_pop ? 0 : bias_addr + 1'b1;
                 if (fifo_pop && row_last) commit_toggle <= !commit_toggle;
             end
             if (weight_wr_en) begin

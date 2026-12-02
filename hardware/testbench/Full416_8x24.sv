@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-module Full416_8x16;
+module Full416_8x24;
 bit clk,ui_clk,rst=1,ui_rst=1,net_start;
 always #5 clk=!clk; always #6.154 ui_clk=!ui_clk;
 wire net_done,net_error,step_done; wire [4:0] error_step,step_index;

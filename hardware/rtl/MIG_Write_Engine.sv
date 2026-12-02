@@ -20,7 +20,7 @@ module MIG_Write_Engine (
     input  logic [26:0] first_byte, channel_stride,
     input  logic [3:0] positions,
     input logic [4:0] filters,
-    input  logic signed [7:0] results [0:7][0:15], // [position][filter]
+    input  logic signed [7:0] results [0:7][0:23], // [position][filter]
 
     //-------------------------------------------//
 
@@ -41,7 +41,7 @@ module MIG_Write_Engine (
 
     // Tile traversal
     logic [26:0] channel_base, cursor;
-    logic [3:0] filter_index;
+    logic [4:0] filter_index;
     logic [3:0] position_index;
 
     // Snapshot the held descriptor when the synchronized request is accepted.
@@ -51,7 +51,7 @@ module MIG_Write_Engine (
         logic [4:0] filters;
     } tile_descriptor_t;
     (* KEEP = "TRUE" *) tile_descriptor_t write_desc_ui;
-    (* KEEP = "TRUE" *) logic signed [7:0] write_tile_ui [0:7][0:15];
+    (* KEEP = "TRUE" *) logic signed [7:0] write_tile_ui [0:7][0:23];
 
     // Packing one 16-byte MIG beat
     logic [3:0] count;

@@ -1,4 +1,4 @@
-"""Generate a packed 8x16 DDR image and a bit-exact reference for all 15 steps."""
+"""Generate a packed 8x24 DDR image and a bit-exact reference for all 15 steps."""
 from pathlib import Path
 import sys
 

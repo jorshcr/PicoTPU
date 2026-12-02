@@ -147,8 +147,8 @@ module Layer_Controller (
         layer_width <= x_out;
         layer_height <= y_out;
         load_weight <= 1;
-        cols <= d_out > 16 ? 5'd16 : d_out[4:0];
-        filters_left <= d_out > 16 ? d_out - 11'd16 : 0;
+        cols <= d_out > 24 ? 5'd24 : d_out[4:0];
+        filters_left <= d_out > 24 ? d_out - 11'd24 : 0;
         tile_x <= 0;
         tile_y <= 0;
     endtask
@@ -194,11 +194,11 @@ module Layer_Controller (
                 end else if (filters_left != 0) begin
                     tile_x <= 0;
                     tile_y <= 0;
-                    group_base <= group_base + (channel_stride << 4);
-                    output_row_base <= group_base + (channel_stride << 4);
-                    first_byte <= group_base + (channel_stride << 4);
-                    cols <= filters_left > 16 ? 5'd16 : filters_left[4:0];
-                    filters_left <= filters_left > 16 ? filters_left - 11'd16 : 0;
+                    group_base <= group_base + ((channel_stride << 4) + (channel_stride << 3));
+                    output_row_base <= group_base + ((channel_stride << 4) + (channel_stride << 3));
+                    first_byte <= group_base + ((channel_stride << 4) + (channel_stride << 3));
+                    cols <= filters_left > 24 ? 5'd24 : filters_left[4:0];
+                    filters_left <= filters_left > 24 ? filters_left - 11'd24 : 0;
                     load_weight <= 1;
                     state <= LOAD_WEIGHT;
                 end else state <= DONE;
