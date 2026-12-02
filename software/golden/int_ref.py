@@ -10,6 +10,9 @@ Arithmetic
   product, shift right by 20 + shift with one round half to even, restore the
   sign, saturate to int8. shift must be 0..15.
 - Convolution is stride 1 with zero padding KS // 2, KS in {1, 3}.
+- Network input (run_network): pixel-center nearest-neighbour resize of the BGR frame to
+  256 x 256, src = ((2 * dst + 1) * src_size) // (2 * 256) on each axis, then BGR to RGB,
+  then q = round(v * 64 / 255) (6 fractional bits, 0..64; v * 64 / 255 is never a tie).
 - maxpool is 2x2. Stride 2 floors H and W. Stride 1 keeps H x W and pads the
   bottom and right with -128.
 
@@ -63,21 +66,30 @@ def requantize(acc_plus_bias, shift, activation):
     return out.astype(np.int8)
 
 
-def conv_accumulate(x, w):
-    """Raw wrapped INT32 sums. x [H,W,Cin] int8, w [Cout,Cin,KS,KS] int8 -> [H,W,Cout] int64."""
+def conv_sums(x, w):
+    """Exact (unwrapped) sums. x [H,W,Cin] int8, w [Cout,Cin,KS,KS] int8 -> [H,W,Cout] int64.
+
+    Multiplies in float64: every partial sum is below 9216 * 2^14 < 2^28, far inside the 2^53
+    range where float64 integers are exact, so the result equals integer arithmetic.
+    """
     h, wd, cin = x.shape
     cout, cin_w, ks, ks2 = w.shape
     if cin != cin_w or ks != ks2 or ks not in (1, 3):
         raise ValueError("shape mismatch or unsupported kernel")
     pad = ks // 2
-    xp = np.zeros((h + 2 * pad, wd + 2 * pad, cin), dtype=np.int64)
+    xp = np.zeros((h + 2 * pad, wd + 2 * pad, cin), dtype=np.float64)
     xp[pad:pad + h, pad:pad + wd] = x
-    acc = np.zeros((h, wd, cout), dtype=np.int64)
+    acc = np.zeros((h, wd, cout), dtype=np.float64)
     for ky in range(ks):
         for kx in range(ks):
             patch = xp[ky:ky + h, kx:kx + wd]                # [H,W,Cin]
-            acc += patch @ w[:, :, ky, kx].astype(np.int64).T
-    return wrap_int32(acc)
+            acc += patch @ w[:, :, ky, kx].astype(np.float64).T
+    return acc.astype(np.int64)
+
+
+def conv_accumulate(x, w):
+    """Raw wrapped INT32 sums, as the MAC array. x [H,W,Cin] int8, w [Cout,Cin,KS,KS] -> [H,W,Cout] int64."""
+    return wrap_int32(conv_sums(x, w))
 
 
 def conv_layer(x, w, b, shift, act):
@@ -145,6 +157,81 @@ def pack_bias(b):
     return np.ascontiguousarray(padded).view(np.uint64).copy()
 
 
+def unpack_weights(words, cout, cin, ks):
+    """Inverse of pack_weights: [groups*K_WORDS] uint64 -> w [Cout,Cin,KS,KS] int8."""
+    groups = -(-cout // 8)
+    lanes = words_to_lanes(words).reshape(groups, ks, ks, cin, 8)
+    return lanes.transpose(0, 4, 3, 1, 2).reshape(groups * 8, cin, ks, ks)[:cout]
+
+
+def unpack_bias(words, cout):
+    """Inverse of pack_bias: [groups*4] uint64 -> b [Cout] int32."""
+    return np.ascontiguousarray(np.asarray(words, dtype=np.uint64)).view(np.int32)[:cout].copy()
+
+
+def preprocess(image_bgr, size=256):
+    """BGR uint8 [h,w,3] -> int8 [size,size,3] RGB with 6 fractional bits (0..64).
+
+    Pixel-center nearest-neighbour resize, src = ((2*dst + 1) * src_size) // (2*size).
+    """
+    h, w = image_bgr.shape[:2]
+    ys = ((2 * np.arange(size) + 1) * h) // (2 * size)
+    xs = ((2 * np.arange(size) + 1) * w) // (2 * size)
+    rgb = image_bgr[ys][:, xs, ::-1].astype(np.int64)
+    return ((128 * rgb + 255) // 510).astype(np.int8)
+
+
+def run_layers(x, net):
+    """Run network steps on int8 x [H,W,C]. net: list of dicts with 'type' 'conv' (w, b, shift,
+    act) or 'pool' (stride). Returns (final int8 map, [map after each step])."""
+    maps = []
+    for step in net:
+        if step['type'] == 'conv':
+            x = conv_layer(x, step['w'], step['b'], step['shift'], step['act'])
+        else:
+            x = maxpool(x, step['stride'])
+        maps.append(x)
+    return x, maps
+
+
+def load_quantized(folder, size=256):
+    """Network steps from quantize_int8.py outputs in folder (manifest, format, weights, biases)."""
+    import json
+    from pathlib import Path
+    folder = Path(folder)
+    manifest = json.loads((folder / 'manifest.json').read_text())
+    formats = json.loads((folder / f'format-{size}.json').read_text())
+    weights = np.fromfile(folder / 'weights.int8.bin', dtype=np.int8)
+    biases = np.fromfile(folder / f'biases-{size}.int64.bin', dtype='<i8')
+    net = []
+    for spec, fmt in zip(manifest['layers'], formats['layers']):
+        w = weights[spec['offset_bytes']:spec['offset_bytes'] + spec['bytes']].reshape(spec['shape'])
+        o = fmt['bias_offset_bytes'] // 8
+        b64 = biases[o:o + fmt['bias_count']]
+        if np.any(b64 != b64.astype(np.int32)):
+            raise ValueError(f"layer {spec['layer']} bias outside int32")
+        net.append({'type': 'conv', 'w': w, 'b': b64.astype(np.int32),
+                    'shift': fmt['requantization_right_shift'],
+                    'act': spec['activation'] == 'leaky'})
+        if spec['pool']:
+            net.append({'type': 'pool', 'stride': int(spec['pool']['stride'])})
+    return net
+
+
+def run_network(image_bgr, net=None, folder=None):
+    """Full Tiny YOLOv2 at 256 x 256. Returns (int8 [8,8,425] logits, [input, map after each step]).
+
+    net defaults to load_quantized(folder or software/models/tiny-yolov2-int8).
+    """
+    if net is None:
+        from pathlib import Path
+        folder = folder or Path(__file__).resolve().parents[1] / 'models/tiny-yolov2-int8'
+        net = load_quantized(folder)
+    x = preprocess(image_bgr)
+    out, maps = run_layers(x, net)
+    return out, [x] + maps
+
+
 def words8_to_mig128(words, base):
     """8-byte words starting at word address base -> {mig_index: 128-bit int}.
 
@@ -196,6 +283,8 @@ def self_test():
         b = rng.integers(-2**20, 2**20, cout).astype(np.int32)
         assert np.array_equal(conv_layer(x, w, b, 9, act), _naive_conv(x, w, b, 9, act))
         assert np.array_equal(unpack_fmap(pack_fmap(x), h, wd, cin), x)
+        assert np.array_equal(unpack_weights(pack_weights(w), cout, cin, ks), w)
+        assert np.array_equal(unpack_bias(pack_bias(b), cout), b)
     vals = list(range(-1100, 1100)) + list(rng.integers(-2**32, 2**32, 3000)) + [-2**32, 2**32 - 1]
     for shift in range(16):
         got = requantize(np.array(vals, dtype=np.int64), shift, False)

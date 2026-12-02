@@ -1,0 +1,346 @@
+{
+ "size": 256,
+ "word_bytes": 8,
+ "region_alignment_words": 4096,
+ "regions": {
+  "FRAME": {
+   "base": 0,
+   "words": 76800
+  },
+  "FMAP_A": {
+   "base": 77824,
+   "words": 131072
+  },
+  "FMAP_B": {
+   "base": 208896,
+   "words": 131072
+  },
+  "OUTPUT": {
+   "base": 339968,
+   "words": 3400
+  },
+  "BIAS": {
+   "base": 344064,
+   "words": 1488
+  },
+  "WEIGHTS": {
+   "base": 348160,
+   "words": 1403766
+  }
+ },
+ "model_bin": {
+  "file": "model_256.bin",
+  "base_word": 344064,
+  "words": 1407862
+ },
+ "output": {
+  "H": 8,
+  "W": 8,
+  "C": 425,
+  "fractional_bits": 2,
+  "base": 339968
+ },
+ "input": {
+  "H": 256,
+  "W": 256,
+  "C": 3,
+  "fractional_bits": 6,
+  "base": 77824
+ },
+ "mem_fields_msb_first": [
+  [
+   "type",
+   1
+  ],
+  [
+   "H",
+   9
+  ],
+  [
+   "W",
+   9
+  ],
+  [
+   "Cin",
+   11
+  ],
+  [
+   "Cout",
+   11
+  ],
+  [
+   "k3",
+   1
+  ],
+  [
+   "shift",
+   4
+  ],
+  [
+   "act",
+   1
+  ],
+  [
+   "pool_stride",
+   2
+  ],
+  [
+   "in_base",
+   24
+  ],
+  [
+   "out_base",
+   24
+  ],
+  [
+   "w_base",
+   24
+  ],
+  [
+   "b_base",
+   24
+  ]
+ ],
+ "steps": [
+  {
+   "step": 0,
+   "type": 0,
+   "H": 256,
+   "W": 256,
+   "Cin": 3,
+   "Cout": 16,
+   "k3": 1,
+   "shift": 7,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 208896,
+   "w_base": 348160,
+   "b_base": 344064
+  },
+  {
+   "step": 1,
+   "type": 1,
+   "H": 256,
+   "W": 256,
+   "Cin": 16,
+   "Cout": 16,
+   "k3": 0,
+   "shift": 0,
+   "act": 0,
+   "pool_stride": 2,
+   "in_base": 208896,
+   "out_base": 77824,
+   "w_base": 0,
+   "b_base": 0
+  },
+  {
+   "step": 2,
+   "type": 0,
+   "H": 128,
+   "W": 128,
+   "Cin": 16,
+   "Cout": 32,
+   "k3": 1,
+   "shift": 7,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 208896,
+   "w_base": 348214,
+   "b_base": 344072
+  },
+  {
+   "step": 3,
+   "type": 1,
+   "H": 128,
+   "W": 128,
+   "Cin": 32,
+   "Cout": 32,
+   "k3": 0,
+   "shift": 0,
+   "act": 0,
+   "pool_stride": 2,
+   "in_base": 208896,
+   "out_base": 77824,
+   "w_base": 0,
+   "b_base": 0
+  },
+  {
+   "step": 4,
+   "type": 0,
+   "H": 64,
+   "W": 64,
+   "Cin": 32,
+   "Cout": 64,
+   "k3": 1,
+   "shift": 6,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 208896,
+   "w_base": 348790,
+   "b_base": 344088
+  },
+  {
+   "step": 5,
+   "type": 1,
+   "H": 64,
+   "W": 64,
+   "Cin": 64,
+   "Cout": 64,
+   "k3": 0,
+   "shift": 0,
+   "act": 0,
+   "pool_stride": 2,
+   "in_base": 208896,
+   "out_base": 77824,
+   "w_base": 0,
+   "b_base": 0
+  },
+  {
+   "step": 6,
+   "type": 0,
+   "H": 32,
+   "W": 32,
+   "Cin": 64,
+   "Cout": 128,
+   "k3": 1,
+   "shift": 6,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 208896,
+   "w_base": 351094,
+   "b_base": 344120
+  },
+  {
+   "step": 7,
+   "type": 1,
+   "H": 32,
+   "W": 32,
+   "Cin": 128,
+   "Cout": 128,
+   "k3": 0,
+   "shift": 0,
+   "act": 0,
+   "pool_stride": 2,
+   "in_base": 208896,
+   "out_base": 77824,
+   "w_base": 0,
+   "b_base": 0
+  },
+  {
+   "step": 8,
+   "type": 0,
+   "H": 16,
+   "W": 16,
+   "Cin": 128,
+   "Cout": 256,
+   "k3": 1,
+   "shift": 7,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 208896,
+   "w_base": 360310,
+   "b_base": 344184
+  },
+  {
+   "step": 9,
+   "type": 1,
+   "H": 16,
+   "W": 16,
+   "Cin": 256,
+   "Cout": 256,
+   "k3": 0,
+   "shift": 0,
+   "act": 0,
+   "pool_stride": 2,
+   "in_base": 208896,
+   "out_base": 77824,
+   "w_base": 0,
+   "b_base": 0
+  },
+  {
+   "step": 10,
+   "type": 0,
+   "H": 8,
+   "W": 8,
+   "Cin": 256,
+   "Cout": 512,
+   "k3": 1,
+   "shift": 7,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 208896,
+   "w_base": 397174,
+   "b_base": 344312
+  },
+  {
+   "step": 11,
+   "type": 1,
+   "H": 8,
+   "W": 8,
+   "Cin": 512,
+   "Cout": 512,
+   "k3": 0,
+   "shift": 0,
+   "act": 0,
+   "pool_stride": 1,
+   "in_base": 208896,
+   "out_base": 77824,
+   "w_base": 0,
+   "b_base": 0
+  },
+  {
+   "step": 12,
+   "type": 0,
+   "H": 8,
+   "W": 8,
+   "Cin": 512,
+   "Cout": 1024,
+   "k3": 1,
+   "shift": 8,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 208896,
+   "w_base": 544630,
+   "b_base": 344568
+  },
+  {
+   "step": 13,
+   "type": 0,
+   "H": 8,
+   "W": 8,
+   "Cin": 1024,
+   "Cout": 512,
+   "k3": 1,
+   "shift": 7,
+   "act": 1,
+   "pool_stride": 0,
+   "in_base": 208896,
+   "out_base": 77824,
+   "w_base": 1134454,
+   "b_base": 345080
+  },
+  {
+   "step": 14,
+   "type": 0,
+   "H": 8,
+   "W": 8,
+   "Cin": 512,
+   "Cout": 425,
+   "k3": 0,
+   "shift": 8,
+   "act": 0,
+   "pool_stride": 0,
+   "in_base": 77824,
+   "out_base": 339968,
+   "w_base": 1724278,
+   "b_base": 345336
+  }
+ ]
+}
