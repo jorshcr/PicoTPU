@@ -8,7 +8,7 @@
 // Inputs: config latched on layer_start (x_in = W, y_in = H, d_in = C, stride, bases).
 // Outputs: layer_done (held until layer_ack, also high on error), layer_error on a bad config.
 // Uses one memory port: up to 4 reads per output word, issued back to back, then one write.
-// Timing: per output word, up to 4 accepted reads + read latency + 2 clocks; 2 more per block.
+// Timing: per output word, up to 4 accepted reads + read latency + 2 clocks; 3 address setup clocks per block.
 
 module PoolEngine (
     input  logic clk, rst,
@@ -37,7 +37,7 @@ module PoolEngine (
     input  logic [63:0] m_rsp_rdata
 );
     typedef enum logic [3:0] {
-        IDLE, CONFIG, BLOCK_SETUP, BLOCK_ADDR,
+        IDLE, CONFIG, BLOCK_SETUP, BLOCK_OFFSET, BLOCK_ADDR,
         ISSUE_READS, WAIT_READS, WRITE_WORD, DONE, ERROR
     } state_t;
     state_t state;
@@ -54,6 +54,9 @@ module PoolEngine (
     logic [1:0] k;              // read slot being issued: 0 a, 1 b, 2 c, 3 d
     logic [2:0] rsp_count;      // responses received for this output word
     logic [17:0] row_words;     // words per input row, rounded up to 16 bytes
+    logic [6:0] out_row_words;
+    logic [19:0] out_row_index;
+    logic [23:0] out_word_offset;
     logic [23:0] block_pos;
     logic [23:0] cur, out_ptr;
     logic row1_valid;
@@ -139,6 +142,9 @@ module PoolEngine (
             k <= 0;
             rsp_count <= 0;
             row_words <= 0;
+            out_row_words <= 0;
+            out_row_index <= 0;
+            out_word_offset <= 0;
             block_pos <= 0;
             cur <= 0;
             out_ptr <= 0;
@@ -174,6 +180,8 @@ module PoolEngine (
                 end
                 CONFIG: begin
                     // data path
+                    // Two 8-byte words per 16-byte aligned row segment.
+                    out_row_words <= {w_out[8:4], 1'b0} + ((|w_out[3:0]) ? 7'd2 : 7'd0);
                     row_words <= (({9'd0,x_in_latched} + 15) >> 4) << 1;
                     y <= 0;
                     xb <= 0;
@@ -186,6 +194,7 @@ module PoolEngine (
                 end
                 BLOCK_SETUP: begin
                     // data path, first half of the address multiply and lane counts
+                    out_row_index <= c * h_out + y;
                     block_pos <= (c * y_in_latched + r0) * row_words + b0;
                     row1_valid <= (r0 + 10'd1 < {1'b0, y_in_latched});
                     if (left0 > 10'd8) lanes0 <= 4'd8;
@@ -197,13 +206,16 @@ module PoolEngine (
                     else lanes_out <= left_out[3:0];
 
                     // state transitions
+                    state <= BLOCK_OFFSET;
+                end
+                BLOCK_OFFSET: begin
+                    out_word_offset <= out_row_index * out_row_words;
                     state <= BLOCK_ADDR;
                 end
                 BLOCK_ADDR: begin
                     // data path, word of (r0, b0, channel 0)
                     cur <= in_base_latched + block_pos;
-                    out_ptr <= out_base_latched + (c*h_out + y) *
-                               ((({15'd0,w_out} + 15) >> 4) << 1) + xb;
+                    out_ptr <= out_base_latched + out_word_offset + xb;
                     k <= 0;
 
                     // state transitions

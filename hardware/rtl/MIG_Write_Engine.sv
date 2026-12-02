@@ -35,13 +35,21 @@ module MIG_Write_Engine (
     output logic [2:0] app_cmd,
     output logic [26:0] app_addr
 );
-    typedef enum logic [2:0] {IDLE, PACK, SEND_DATA, SEND_CMD, ACK} state_t;
+    typedef enum logic [2:0] {IDLE, START_TILE, PACK, SEND_DATA, SEND_CMD, ACK} state_t;
     state_t state;
 
     // Tile traversal
     logic [26:0] channel_base, cursor;
     logic [2:0] filter_index;
     logic [3:0] position_index;
+
+    // Snapshot the held descriptor when the synchronized request is accepted.
+    typedef struct packed {
+        logic [26:0] first_byte, channel_stride;
+        logic [3:0] positions, filters;
+    } tile_descriptor_t;
+    (* KEEP = "TRUE" *) tile_descriptor_t write_desc_ui;
+    (* KEEP = "TRUE" *) logic signed [7:0] write_tile_ui [0:7][0:7];
 
     // Packing one 16-byte MIG beat
     logic [3:0] count;
@@ -51,11 +59,11 @@ module MIG_Write_Engine (
 
     always_comb begin
         space_left = 5'd16 - {1'b0,cursor[3:0]};
-        count = positions - position_index;
+        count = write_desc_ui.positions - position_index;
         if (count > space_left) count = space_left[3:0];
         payload = 0;
         for (int p=0; p<8; p++)
-            if (p < count) payload[8*p +: 8] = results[position_index+p][filter_index];
+            if (p < count) payload[8*p +: 8] = write_tile_ui[position_index+p][filter_index];
         byte_en = ((16'h1 << count) - 1'b1) << cursor[3:0];
     end
 
@@ -73,15 +81,17 @@ module MIG_Write_Engine (
             case (state)
                 IDLE: begin
                     if (writing_tile && overwrite_safe && init_calib_complete) begin
-                        // data path: start at the first position of the first filter
-                        channel_base <= first_byte;
-                        cursor <= first_byte;
-                        filter_index <= 0;
-                        position_index <= 0;
-
-                        // state transitions
-                        state <= PACK;
+                        write_tile_ui <= results;
+                        write_desc_ui <= {first_byte, channel_stride, positions, filters};
+                        state <= START_TILE;
                     end
+                end
+                START_TILE: begin
+                    channel_base <= write_desc_ui.first_byte;
+                    cursor <= write_desc_ui.first_byte;
+                    filter_index <= 0;
+                    position_index <= 0;
+                    state <= PACK;
                 end
                 PACK: begin
                     // data path: align the beat and preserve neighboring DDR bytes
@@ -99,19 +109,19 @@ module MIG_Write_Engine (
                 SEND_CMD: begin
                     if (app_rdy) begin
                         // data path: finish a split beat before advancing channels
-                        if (position_index + count < positions) begin
+                        if (position_index + count < write_desc_ui.positions) begin
                             cursor <= cursor + count;
                             position_index <= position_index + count;
-                        end else if ({1'b0, filter_index} + 4'd1 < filters) begin
-                            channel_base <= channel_base + channel_stride;
-                            cursor <= channel_base + channel_stride;
+                        end else if ({1'b0, filter_index} + 4'd1 < write_desc_ui.filters) begin
+                            channel_base <= channel_base + write_desc_ui.channel_stride;
+                            cursor <= channel_base + write_desc_ui.channel_stride;
                             filter_index <= filter_index + 1'b1;
                             position_index <= 0;
                         end
 
                         // state transitions
-                        if (position_index + count < positions) state <= PACK;
-                        else if ({1'b0, filter_index} + 4'd1 < filters) state <= PACK;
+                        if (position_index + count < write_desc_ui.positions) state <= PACK;
+                        else if ({1'b0, filter_index} + 4'd1 < write_desc_ui.filters) state <= PACK;
                         else state <= ACK;
                     end
                 end

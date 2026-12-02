@@ -89,7 +89,17 @@ module Convolution_Layer_Top (
 
     // DDR reads, convolution and writeback
 
+    // Launch the held tile width and request together, one engine clock after B.
+    logic write_request;
+    logic [3:0] write_positions;
+    always_ff @(posedge clk) begin
+        if (rst) write_request <= 1'b0;
+        else write_request <= write_tile;
+        if (write_tile && !write_request) write_positions <= positions;
+    end
+
     Layer_Memory_Interface layer_memory_interface (.clk(ui_clk), .rst(ui_rst), .engine_clk(clk), .engine_rst(rst),
+        .write_tile(write_request), .positions(write_positions),
         .base_byte(load_weight ? group_weight : input_row_byte),
         .byte_count(load_weight ? weight_bytes : input_row_bytes),
         .extra_rows(d_in-11'd1), .plane_stride_bytes(channel_stride),
