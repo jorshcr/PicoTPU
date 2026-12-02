@@ -19,7 +19,16 @@ module ConvEngineTop_tb;
     logic signed [31:0] bias_data=0;
     logic [3:0] shift_data=0;
     integer test_bias [0:7];
-    ConvEngineTop dut (.*);
+    wire buffer_rd_en;
+    wire [13:0] buffer_addr;
+    wire signed [7:0] input_data [0:7], weight_data [0:7];
+    wire [13:0] mem_addr = buffer_rd_en ? buffer_addr : load_addr;
+    wire load_enable = !buffer_rd_en && start_ready && !start;
+    InputBuffer inputs (.clk(clk), .wr_en(load_enable && input_wr_en), .rd_en(buffer_rd_en),
+                        .addr(mem_addr), .data_in(load_data), .data_out(input_data));
+    InputBuffer weights_mem (.clk(clk), .wr_en(load_enable && weight_wr_en), .rd_en(buffer_rd_en),
+                             .addr(mem_addr), .data_in(load_data), .data_out(weight_data));
+    ConvEngineTop dut (.tile_start(start), .tile_done(out_valid), .tile_ack(out_ready), .*);
     always #5 clk = ~clk;
 
     task automatic load_word(

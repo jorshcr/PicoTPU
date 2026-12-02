@@ -1,4 +1,6 @@
-
+// Module that uses BRAM to store inputs to the Systolic Array / Convolution Engine
+// Module is duplicates such that one stores Image patches and other stores weights
+// Each address maps to a 64 bit word, 8 x INT8 Values 
 
 module InputBuffer(
     input logic clk, wr_en, rd_en,

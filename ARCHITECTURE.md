@@ -30,13 +30,13 @@ Build a bit-exact quantized software reference, then match the first convolution
 This note records the side-chat design direction; no model quantization or hardware implementation has been completed by that discussion.
 
 ## Deferred timing evaluation (2026-11-14)
-- User concern: expressions such as `k_latched - 1` and `drain_cycles - 1` in `hardware/source/SystolicController.sv` may add unnecessary combinational delay to comparisons/control paths and affect timing closure.
+- User concern: expressions such as `k_latched - 1` and `drain_cycles - 1` in `hardware/rtl/SystolicController.sv` may add unnecessary combinational delay to comparisons/control paths and affect timing closure.
 - This is an unverified concern, not a measured timing failure. Evaluate the actual synthesized logic and implementation timing reports later.
 - Leave the RTL unchanged for now. Do not optimize these expressions proactively; assess their actual timing impact before deciding on changes.
 
 ## MAC implementation decision and synthesis comparison (2026-11-14)
 
-Selected one DSP48E1 per MAC for the 64-MAC array. The main `hardware/source/MAC.sv` now uses `(* use_dsp = "yes" *)`, the direct signed expression `acc <= acc + inA * inB`, and synchronous accumulator reset. Operand-forwarding registers retain asynchronous reset and pause on clear. Reset must span a rising clock edge to clear the accumulator. No extra compute pipeline stage was added.
+Selected one DSP48E1 per MAC for the 64-MAC array. The main `hardware/rtl/MAC.sv` now uses `(* use_dsp = "yes" *)`, the direct signed expression `acc <= acc + inA * inB`, and synchronous accumulator reset. Operand-forwarding registers retain asynchronous reset and pause on clear. Reset must span a rising clock edge to clear the accumulator. No extra compute pipeline stage was added.
 
 Vivado 2024.1 out-of-context synthesis of `ConvEngineTop`, targeting `xc7a100tcsg324-1`. Counts below cover the whole engine, including both buffers and output registers. Timing was reported after synthesis with a 10 ns clock (100 MHz), not after placement/routing; the clock constraint was applied after `synth_design` in these comparison scripts.
 
@@ -58,3 +58,18 @@ Preserved experiment scripts, source variants, checkpoints, and reports:
 - DSP plus fabric: [utilization](hardware/synth_dsp_lut/utilization.rpt), [timing](hardware/synth_dsp_lut/timing_synthesis.rpt), [MAC](hardware/synth_dsp_lut/MAC.sv).
 
 Reports are historical snapshots. Scripts reference shared source files, so rerunning them after subsequent RTL changes can produce different results.
+
+## System architecture target
+
+The Nexys A7 captures one OV7670 frame on the first button press and runs Tiny YOLOv2 on the second. A system FSM sequences capture, inference, and transfer of the saved frame and raw predictions to the PC. The PC decodes detections, applies non-maximum suppression, and draws boxes and labels.
+
+| Controller | Responsibility | Completion |
+| --- | --- | --- |
+| A — network | Follows the fixed layer order, starting B for convolutions and the pooling engine for pooling. | Final predictions are stored. |
+| B — convolution layer | Moves inputs, weights, and outputs through the shared DDR2 MIG interface. Walks the spatial tiles for each filter group, reusing its weights and starting C for each tile. | The final tile's output writes are accepted. |
+| C — tile | Runs the 8×8 output-stationary systolic array for the requested active rows, columns, and dot-product length. Postprocesses each diagonal as it finishes. | The processed tile is valid and held until B acknowledges it. |
+
+Array rows represent output pixel positions and columns represent output channels. The engine uses INT8 operands and INT32 accumulation. DDR2 holds the original frame separately from inference buffers so the PC receives the image that produced the detections.
+
+The initial design runs operations sequentially for simple RTL. Buffer layouts, PC transport, and detailed state machines remain implementation choices.
+

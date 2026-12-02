@@ -21,7 +21,16 @@ module ConvEngineStreet_tb;
     longint idle_cycles=0, done_cycles=0, comparisons=0, accepted=0;
     longint start_cycle=0;
     bit previous_valid=0;
-    ConvEngineTop dut (.*);
+    wire buffer_rd_en;
+    wire [13:0] buffer_addr;
+    wire signed [7:0] input_data [0:7], weight_data [0:7];
+    wire [13:0] mem_addr = buffer_rd_en ? buffer_addr : load_addr;
+    wire load_enable = !buffer_rd_en && start_ready && !start;
+    InputBuffer inputs (.clk(clk), .wr_en(load_enable && input_wr_en), .rd_en(buffer_rd_en),
+                        .addr(mem_addr), .data_in(load_data), .data_out(input_data));
+    InputBuffer weights_mem (.clk(clk), .wr_en(load_enable && weight_wr_en), .rd_en(buffer_rd_en),
+                             .addr(mem_addr), .data_in(load_data), .data_out(weight_data));
+    ConvEngineTop dut (.tile_start(start), .tile_done(out_valid), .tile_ack(out_ready), .*);
     always #5 clk=~clk;
 
     // Sample the controls consumed at each rising edge, then observe new valid.
@@ -31,12 +40,12 @@ module ConvEngineStreet_tb;
         else begin
             if (start_ready) idle_cycles++;
             if (dut.array_rst) init_cycles++;
-            if (input_wr_en && dut.load_enable) input_writes++;
-            if (weight_wr_en && dut.load_enable) weight_writes++;
+            if (input_wr_en && load_enable) input_writes++;
+            if (weight_wr_en && load_enable) weight_writes++;
             if (dut.buffer_rd_en) read_cycles++;
             if (dut.array_en && dut.feed_valid) feed_cycles++;
             if (dut.array_en && !dut.feed_valid) drain_cycles++;
-            if (dut.post_in_last && (|dut.post_in_valid)) capture_cycles++;
+            if (dut.post_last_diagonal && (|dut.post_lane_valid)) capture_cycles++;
             if (out_valid) done_cycles++;
             if (start && start_ready) begin
                 start_cycle=total_cycles;

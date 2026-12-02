@@ -1,6 +1,7 @@
 `timescale 1ns / 1ps
-// Selected single-DSP MAC; synthesis comparison recorded in ARCHITECTURE.md.
-// Forwarding retains the original asynchronous reset and clear-stall behavior.
+// MAC: Multiply and Accumulate Module. Takes two inputs, and adds their product to a accumulated sum.
+// The two inputs are passed along at the end of the clock cycle
+// Uses 1 DSP / MAC 
 (* use_dsp = "yes" *)
 module MAC (
     input logic clk, rst, clear, en,

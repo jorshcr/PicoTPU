@@ -4,16 +4,16 @@ module PostProcessing_tb;
     logic [2:0] bias_addr=0;
     logic signed [31:0] bias_data=0;
     logic [3:0] shift_data=0;
-    logic [7:0] in_valid=0;
-    logic signed [31:0] acc_in [0:7];
-    logic [2:0] in_row [0:7];
-    logic in_bank=0, in_last=0;
-    wire [7:0] out_valid;
-    wire signed [32:0] biased_out [0:7];
-    wire signed [7:0] quantized_out [0:7];
-    wire [2:0] out_row [0:7];
-    wire out_bank, out_last;
-    PostProcessing dut (.*);
+    logic [7:0] post_lane_valid=0;
+    logic signed [31:0] lane_acc [0:7];
+    logic [2:0] post_row_idx [0:7];
+    logic tile_bank=0, post_last_diagonal=0;
+    wire [7:0] result_lane_valid;
+    wire signed [32:0] lane_biased_sum [0:7];
+    wire signed [7:0] lane_result [0:7];
+    wire [2:0] result_row_idx [0:7];
+    wire result_bank, post_process_done;
+    PostProcessor dut (.*);
     always #5 clk=~clk;
 
     function automatic integer reference_value(input longint signed v,
@@ -70,28 +70,28 @@ module PostProcessing_tb;
                 end
             end
             for (int c=0;c<8;c++) begin
-                if (in_valid[c]) begin
-                    model_sum[c]=longint'($signed(acc_in[c]))+longint'(model_bias[c]);
+                if (post_lane_valid[c]) begin
+                    model_sum[c]=longint'($signed(lane_acc[c]))+longint'(model_bias[c]);
                     pending_value[0][c]=reference_value(model_sum[c],model_shift,activation_en,1);
                     pending_ideal[0][c]=reference_value(model_sum[c],model_shift,activation_en,0);
-                    pending_row[0][c]=in_row[c]; issued++;
+                    pending_row[0][c]=post_row_idx[c]; issued++;
                 end
             end
-            pending_valid[0]=in_valid; pending_last[0]=in_last && (|in_valid);
+            pending_valid[0]=post_lane_valid; pending_last[0]=post_last_diagonal && (|post_lane_valid);
             if (pending_last[0]) issued_tiles++;
-            if (|in_valid) pending_bank[0]=in_bank;
+            if (|post_lane_valid) pending_bank[0]=tile_bank;
             if (shift_wr_en) model_shift=shift_data;
             if (bias_wr_en) model_bias[bias_addr]=bias_data;
         end
         #1ps;
-        if (out_valid !== expected_valid || out_last !== expected_last || out_bank !== held_bank)
+        if (result_lane_valid !== expected_valid || post_process_done !== expected_last || result_bank !== held_bank)
             $fatal(1,"Valid/last/bank alignment mismatch");
         for (int c=0;c<8;c++) begin
-            if (quantized_out[c] !== held_value[c][7:0] || out_row[c] !== held_row[c] ||
-                biased_out[c] !== model_sum[c][32:0])
-                $fatal(1,"Lane %0d mismatch: output %0d expected %0d",c,quantized_out[c],held_value[c]);
+            if (lane_result[c] !== held_value[c][7:0] || result_row_idx[c] !== held_row[c] ||
+                lane_biased_sum[c] !== model_sum[c][32:0])
+                $fatal(1,"Lane %0d mismatch: output %0d expected %0d",c,lane_result[c],held_value[c]);
             if (expected_valid[c]) begin
-                delta=integer'($signed(quantized_out[c]))-held_ideal[c];
+                delta=integer'($signed(lane_result[c]))-held_ideal[c];
                 if (delta<0) delta=-delta;
                 if (delta!=0) differences++;
                 if (delta>max_error) max_error=delta;
@@ -106,11 +106,11 @@ module PostProcessing_tb;
         int row, target;
         activation_en=act;
         for (int d=0;d<rows+cols-1;d++) begin
-            in_valid=0; in_last=(d==rows+cols-2);
+            post_lane_valid=0; post_last_diagonal=(d==rows+cols-2);
             for (int c=0;c<8;c++) begin
                 row=d-c;
                 if (c<cols && row>=0 && row<rows) begin
-                    in_valid[c]=1; in_row[c]=row;
+                    post_lane_valid[c]=1; post_row_idx[c]=row;
                     case ((row*8+c)%8)
                         0: target=0; 1: target=1; 2: target=2; 3: target=3;
                         4: target=126; 5: target=127; 6: target=128; 7: target=129;
@@ -119,16 +119,16 @@ module PostProcessing_tb;
                     if (act && row%2) denominator*=10;
                     value=target*denominator+denominator/2+((row+c)%3)-1;
                     if (row%2) value=-value;
-                    acc_in[c]=value-(c-4);
+                    lane_acc[c]=value-(c-4);
                 end
             end
             @(negedge clk);
         end
-        in_bank=~in_bank;
+        tile_bank=~tile_bank;
     endtask
 
     initial begin
-        for (int c=0;c<8;c++) begin acc_in[c]=0; in_row[c]=0; end
+        for (int c=0;c<8;c++) begin lane_acc[c]=0; post_row_idx[c]=0; end
         repeat (2) @(negedge clk);
         rst=0;
         for (int c=0;c<8;c++) begin
@@ -137,47 +137,47 @@ module PostProcessing_tb;
         end
         bias_wr_en=0;
         for (int shift=0;shift<16;shift++) begin
-            in_valid=0; in_last=0; shift_wr_en=1; shift_data=shift;
+            post_lane_valid=0; post_last_diagonal=0; shift_wr_en=1; shift_data=shift;
             @(negedge clk);
             shift_wr_en=0;
             for (int act=0;act<2;act++)
                 for (int rows=1;rows<=8;rows++)
                     for (int cols=1;cols<=8;cols++)
                         diagonal_tile(rows,cols,shift,act);
-            in_valid=0; in_last=1; // Invalid last must not produce completion.
+            post_lane_valid=0; post_last_diagonal=1; // Invalid last must not produce completion.
             repeat (5) @(negedge clk);
         end
-        in_valid=0; in_last=0; shift_wr_en=1; shift_data=7;
+        post_lane_valid=0; post_last_diagonal=0; shift_wr_en=1; shift_data=7;
         for (int c=0;c<8;c++) begin
             bias_wr_en=1; bias_addr=c;
             bias_data=(c%2) ? 32'sh80000000 : 32'sh7fffffff;
-            acc_in[c]=bias_data; in_row[c]=c;
+            lane_acc[c]=bias_data; post_row_idx[c]=c;
             @(negedge clk);
         end
         bias_wr_en=0; shift_wr_en=0;
         for (int act=0;act<2;act++) begin
-            activation_en=act; in_valid=8'hff; in_last=1;
+            activation_en=act; post_lane_valid=8'hff; post_last_diagonal=1;
             @(negedge clk);
         end
-        in_valid=0; in_last=0;
+        post_lane_valid=0; post_last_diagonal=0;
         repeat (5) @(negedge clk);
         if (outputs!=41488 || tiles!=2050 || outputs!=issued || tiles!=issued_tiles)
             $fatal(1,"Missing/extra results: outputs=%0d tiles=%0d",outputs,tiles);
         // Full-width randomized inputs, compared against the fixed-point reference.
         for (int n=0;n<2048;n++) begin
-            in_valid=8'hff; in_last=1; in_bank=n%2; activation_en=n%2;
+            post_lane_valid=8'hff; post_last_diagonal=1; tile_bank=n%2; activation_en=n%2;
             shift_wr_en=1; shift_data=n%16;
-            for (int c=0;c<8;c++) begin acc_in[c]=$random; in_row[c]=c; end
+            for (int c=0;c<8;c++) begin lane_acc[c]=$random; post_row_idx[c]=c; end
             @(negedge clk);
         end
-        in_valid=0; in_last=0; shift_wr_en=0;
+        post_lane_valid=0; post_last_diagonal=0; shift_wr_en=0;
         repeat (5) @(negedge clk);
         if (outputs!=57872 || tiles!=4098 || outputs!=issued || tiles!=issued_tiles)
             $fatal(1,"Random stream missing/extra results");
         // Reset while a diagonal is in flight must flush data and metadata.
-        in_valid=8'hff; in_last=1;
+        post_lane_valid=8'hff; post_last_diagonal=1;
         @(negedge clk);
-        rst=1; in_valid=0; in_last=0;
+        rst=1; post_lane_valid=0; post_last_diagonal=0;
         @(negedge clk);
         rst=0;
         repeat (5) @(negedge clk);

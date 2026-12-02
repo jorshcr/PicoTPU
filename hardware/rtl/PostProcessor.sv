@@ -2,7 +2,7 @@
 
 // Lane c always represents filter column c. Inputs are selected completed MACs.
 // No backpressure: reserve an output tile bank before issuing any inputs.
-module PostProcessing (
+module PostProcessor (
     input logic clk, rst,
     
     // Filter Bias and Layer Shifts 
@@ -13,18 +13,18 @@ module PostProcessing (
     input logic [3:0] shift_data,
 
     // MAC inputs
-    input logic [7:0] in_valid,
+    input logic [7:0] post_lane_valid,
     input logic activation_en,
-    input logic signed [31:0] acc_in [0:7],
-    input logic [2:0] in_row [0:7],
-    input logic in_bank, in_last,
+    input logic signed [31:0] lane_acc [0:7],
+    input logic [2:0] post_row_idx [0:7],
+    input logic tile_bank, post_last_diagonal,
     
     // Post Processing outputs
-    output logic [7:0] out_valid,
-    output logic signed [32:0] biased_out [0:7],
-    output logic signed [7:0] quantized_out [0:7],
-    output logic [2:0] out_row [0:7],
-    output logic out_bank, out_last
+    output logic [7:0] result_lane_valid,
+    output logic signed [32:0] lane_biased_sum [0:7],
+    output logic signed [7:0] lane_result [0:7],
+    output logic [2:0] result_row_idx [0:7],
+    output logic result_bank, post_process_done
 );
     // Stored from inputs
     logic signed [31:0] biases [0:7];
@@ -74,22 +74,22 @@ module PostProcessing (
             bank_reg <= 0;
             last_reg <= 0;
             for (int c = 0; c < 8; c++) begin
-                biased_out[c] <= 0;
+                lane_biased_sum[c] <= 0;
                 row_reg[c] <= 0;
             end
         end else begin
-            bias_valid <= in_valid;
-            last_reg <= in_last && (|in_valid);
-            if (|in_valid) begin
+            bias_valid <= post_lane_valid;
+            last_reg <= post_last_diagonal && (|post_lane_valid);
+            if (|post_lane_valid) begin
                 activation_en_reg <= activation_en;
                 shift_reg <= requant_shift;
-                bank_reg <= in_bank;
+                bank_reg <= tile_bank;
             end
             for (int c = 0; c < 8; c++) begin
-                if (in_valid[c]) begin
-                    biased_out[c] <= $signed({acc_in[c][31], acc_in[c]}) +
+                if (post_lane_valid[c]) begin
+                    lane_biased_sum[c] <= $signed({lane_acc[c][31], lane_acc[c]}) +
                                      $signed({biases[c][31], biases[c]});
-                    row_reg[c] <= in_row[c];
+                    row_reg[c] <= post_row_idx[c];
                 end
             end
         end
@@ -105,9 +105,9 @@ module PostProcessing (
             magnitude_valid <= bias_valid; magnitude_last <= last_reg;
             if (|bias_valid) begin magnitude_shift <= shift_reg; magnitude_bank <= bank_reg; end
             for (int c=0;c<8;c++) if (bias_valid[c]) begin
-                magnitude_reg[c] <= biased_out[c][32] ? -biased_out[c] : biased_out[c];
-                magnitude_negative[c] <= biased_out[c][32];
-                magnitude_leaky[c] <= biased_out[c][32] && activation_en_reg;
+                magnitude_reg[c] <= lane_biased_sum[c][32] ? -lane_biased_sum[c] : lane_biased_sum[c];
+                magnitude_negative[c] <= lane_biased_sum[c][32];
+                magnitude_leaky[c] <= lane_biased_sum[c][32] && activation_en_reg;
                 magnitude_row[c] <= row_reg[c];
             end
         end
@@ -157,18 +157,18 @@ module PostProcessing (
     always_ff @(posedge clk or posedge rst) begin : rounding
         logic [32:0] rounded;
         if (rst) begin
-            out_valid <= 0; out_bank <= 0; out_last <= 0;
-            for (int c=0;c<8;c++) begin quantized_out[c] <= 0; out_row[c] <= 0; end
+            result_lane_valid <= 0; result_bank <= 0; post_process_done <= 0;
+            for (int c=0;c<8;c++) begin lane_result[c] <= 0; result_row_idx[c] <= 0; end
         end else begin
-            out_valid <= scaled_valid; out_last <= scaled_last;
-            if (|scaled_valid) out_bank <= scaled_bank;
+            result_lane_valid <= scaled_valid; post_process_done <= scaled_last;
+            if (|scaled_valid) result_bank <= scaled_bank;
             for (int c=0;c<8;c++) if (scaled_valid[c]) begin
                 rounded = integer_reg[c] + round_up[c];
                 if (scaled_negative[c])
-                    quantized_out[c] <= (rounded >= 33'd128) ? 8'sh80 : -$signed(rounded[7:0]);
+                    lane_result[c] <= (rounded >= 33'd128) ? 8'sh80 : -$signed(rounded[7:0]);
                 else
-                    quantized_out[c] <= (rounded > 33'd127) ? 8'sd127 : $signed(rounded[7:0]);
-                out_row[c] <= scaled_row[c];
+                    lane_result[c] <= (rounded > 33'd127) ? 8'sd127 : $signed(rounded[7:0]);
+                result_row_idx[c] <= scaled_row[c];
             end
         end
     end
