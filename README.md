@@ -1,47 +1,34 @@
-# PicoTPU
+# PicoTPU 8×16 inference engine
 
-Goal of the project is to develop hardware to run Convolution Neural Nets on a student FPGA. We chose to run a 416×416 quantized Tiny YOLOv2 inference on a Nexys A7-100T using an 8x8 INT8 systolic array. Been interested in CV and FPGAs recently.
+Expanding the INT8 systolic array from eight to sixteen filters per tile, while keeping eight spatial lanes, cut simulated 416×416 Tiny YOLOv2 inference latency from **670.00 ms to 374.87 ms** on the Nexys A7-100T design. All 15 network stages matched the integer reference.
 
-Timing closed at 100 MHz with [FPGA bitstream](hardware/PicoTPU_Top.bit) here and reports below, including CNN end-to-end inference time. 
+## Inference performance
 
-Project heavily inspired by Google TPU, but opted to scale down their 256x256 systolic array down to an 8x8 output-stationary design. Next steps include scaling systolic array to maximize utilization and minimize inference time (goal is to have YOLO on live camera feed).
- 
-## Resource utilization
+Network start to done in RTL simulation, with pretrained weights and input in simulated DDR and a 100 MHz engine clock.
 
-Vivado 2024.1 reported these totals for the full routed board design, including DDR2 and peripherals. [Utilization report](reports/pico_100mhz_routed/utilization.rpt)
-
-| Resource | Used | Available | Utilization |
+| Metric | 8×8 | 8×16 | Change |
 |---|---:|---:|---:|
-| LUTs | 13,054 | 63,400 | 20.59% |
-| Flip-flops | 10,507 | 126,800 | 8.29% |
-| Block RAM tiles | 49.5 | 135 | 36.67% |
-| DSPs | 73 | 240 | 30.42% |
-| Bonded I/O pins | 82 | 210 | 39.05% |
+| Full inference latency | 670.00 ms | 374.87 ms | **1.79× speedup (44.0% less time)** |
+| Engine cycles | 66,999,701 | 37,486,852 | 29,512,849 fewer |
+| Conv7 | 179.22 ms | 92.00 ms | 1.95× speedup |
+| Conv8 | 177.73 ms | 90.87 ms | 1.96× speedup |
 
-## Routed timing
+Conv7 and Conv8 together account for **174.08 ms** of the **295.13 ms** saved per inference. Pooling stages ran slightly slower in the 8×16 simulation.
 
-| Check | Worst slack | Failing endpoints |
+## Routed utilization and timing
+
+Vivado 2024.1 out-of-context implementation of the inference engine on the XC7A100T, with a 100 MHz engine clock and an 81.25 MHz MIG user-interface clock. Resource percentages use the entire FPGA as the denominator.
+
+| Resource | 8×8 | 8×16 | Increase |
+|---|---:|---:|---:|
+| DSPs | 73 (30.4%) | 137 (57.1%) | +64 |
+| BRAM tiles | 48 (35.6%) | 80 (59.3%) | +32 |
+| LUTs | 7,506 (11.8%) | 13,660 (21.5%) | +6,154 |
+
+| Routed timing | 8×8 | 8×16 |
 |---|---:|---:|
-| Setup | +0.009 ns | 0 |
-| Hold | +0.033 ns | 0 |
+| Worst setup slack | +0.174 ns | +0.190 ns |
+| Worst hold slack | +0.075 ns | +0.095 ns |
+| Failing setup / hold endpoints | 0 / 0 | 0 / 0 |
 
-All internal endpoints were constrained. Three inputs and 19 outputs lacked external delay constraints. [Timing report](reports/pico_100mhz_routed/corrected.rpt)
-
-## End-to-end network timing
-
-The 416×416 RTL baseline completed all 15 network steps in **66,999,701 engine cycles**, or **670.0 ms** at 100 MHz, from network start to done. The test preloaded simulated DDR. Camera capture, USB transfer, and PC detection decoding are outside that interval. [Simulation log](reports/2026-12-02-full416-inference/run2.log)
-
-For the current bitstream, added pooling and tile-write stages account for about **4.4 ms** of nominal overhead. That gives a **rough estimate of 674 ms per image** before changes in read latency, overlap, and DDR stalls. End-to-end latency on the board remains unmeasured.
-
-## How to run the demo
-
-You need the Nexys A7-100T with the OV7670 on the Pmod pins in [PicoTPU_Top.xdc](hardware/board/PicoTPU_Top.xdc), a USB cable to the board's UART, and Python with `software/requirements.txt` installed. The model files come from `software/quantize_int8.py`, written to `software/models/tiny-yolov2-int8/`.
-
-1. **Bitstream.** Use the committed [hardware/PicoTPU_Top.bit](hardware/PicoTPU_Top.bit) (416×416), or rebuild it with `vivado -mode batch -source hardware/board/build_PicoTPU_Top.tcl`.
-2. **Program** the board from Vivado Hardware Manager. The left seven-segment digit shows the `system_controller` state: 1 means calibration is done and the board waits for the model.
-3. **Export the model image** once: `python software/golden/planar.py --size 416`. This writes `model_planar_416.bin` and prints `PASS export 416` when the layer table matches `hardware/rtl/planar_network_416.mem`.
-4. **Upload:** `python software/host/demo.py --port PORT upload`. It sends the weights and biases to their DDR2 addresses, reads every block back, then sends START. The upload takes about 80 s at 3 Mbaud (about 40 s with `--fast`, which skips the read-back). `STATUS ... idle, press to capture` means the model is in.
-5. **Run:** `python software/host/demo.py --port PORT run --check`. Press BTNC (`btn_center`) once to capture a frame and again to run the network. The PC waits for the results, reads the frame and the 13×13×425 output, and sends START to release the board.
-6. **Success** looks like this: a list of detections and the saved files `demo_out/frame.png` and `demo_out/detections.png`. With `--check`, `MATCH` means the board's output equals `int_ref` on the same frame, byte for byte. Press BTNC again for the next frame and rerun `run`.
-
-`python software/host/fpga_link.py --port PORT status` prints the STATUS flags at any time. `--loopback-sim` runs `demo.py` and `fpga_link.py` against a Python model of the board, with no hardware.
+The full 8×16 simulation used `8d2d6e8`. Registering the input row offset in `8113a4a` brought 8×16 setup slack from −0.735 ns to +0.190 ns. The 32×32 regression passed in 2,125,287 cycles on both revisions. [Inference simulation runner](hardware/scripts/run_inference_8x16.ps1)
