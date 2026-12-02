@@ -134,3 +134,22 @@ Network input (`int_ref.preprocess`): pixel-center nearest-neighbour resize to 2
 | App data / mask | 128 bits (2 x 4 x 16) / 16 bits, mask bit 1 = byte not written |
 
 These match `MemPort64ToMig.sv` as written. `hardware/board/mig_test/` holds the bring-up design (pattern tester on arbiter port 0, LEDs, 7-segment, debounced BTNC), simulated by `MigTestCore_tb.sv`; build and programming steps are in `hardware/board/README.md`.
+
+## USB-UART link to DDR (UartDdrBridge)
+
+`UartDdrBridge.sv` (MemArbiter port 2, ui_clk) connects the Nexys A7 USB-UART (FTDI, 3 Mbaud: 27 clocks per bit at 81.25 MHz, +0.31%; 921600 baud fallback with 88, +0.18%) to DDR. Submodules: `UartRx`, `UartTx`, `UartFrameParser`, `UartResponseSender`, `WordFifo32`.
+
+| Direction | Frame |
+|---|---|
+| PC to FPGA | 0xA5, cmd, addr (3 bytes LE, word address), count (2 bytes LE, words), payload (WRITE: count x 8 bytes LE), checksum (sum of bytes after 0xA5, mod 256) |
+| FPGA to PC | 0x5A, cmd, 0x06 ACK or 0x15 NAK, extra, data (READ: count x 8 bytes), checksum (sum of bytes after 0x5A) |
+
+| Command | Count | ACK extra / data |
+|---|---|---|
+| 0x01 PING | ignored | "YOLO", version 0x01 |
+| 0x02 WRITE | 1..512 | none; nothing is written before the checksum passes |
+| 0x03 READ | 1..65535 | count x 8 data bytes, streamed |
+| 0x04 START | ignored | none; start_pulse for one clock |
+| 0x05 STATUS | ignored | status_in byte |
+
+NAK extra is a reason byte: 1 checksum, 2 bad count, 3 unknown command. A partial frame is dropped after a framing error or a 2^24-clock (206 ms) gap; the PC retries frames that get no response. One frame is outstanding at a time. READ keeps reads in flight within the free space of the 32-word response FIFO, so responses never wait. `software/host/fpga_link.py` is the PC side (pyserial), with `--loopback-sim` using a Python model of the bridge.

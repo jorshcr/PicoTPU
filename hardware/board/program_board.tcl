@@ -1,11 +1,15 @@
-# program_board.tcl: program the Nexys A7 over USB-JTAG with build/mig_test_top.bit
-# (Vivado 2024.1 Hardware Manager, batch mode).
+# program_board.tcl: program the Nexys A7 over USB-JTAG (Vivado 2024.1 Hardware Manager, batch
+# mode) with build/mig_test_top.bit, or the bitstream given after -tclargs.
 # Run: cd hardware/board; vivado -mode batch -source program_board.tcl
+#      vivado -mode batch -source program_board.tcl -tclargs build/uart_test_top.bit
 
 set board_dir [file dirname [file normalize [info script]]]
 set bit $board_dir/build/mig_test_top.bit
+if {[info exists argv] && [llength $argv] > 0} {
+    set bit [file normalize [lindex $argv 0]]
+}
 if {![file exists $bit]} {
-    error "program_board.tcl: $bit not found, run build_mig_test.tcl first"
+    error "program_board.tcl: $bit not found, run the build script first"
 }
 open_hw_manager
 connect_hw_server
