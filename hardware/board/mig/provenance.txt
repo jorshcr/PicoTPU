@@ -1,0 +1,12 @@
+Source: Digilent Nexys A7-100T board files, revision D.0, version 1.3
+  https://github.com/Digilent/vivado-boards/blob/master/new/board_files/nexys-a7-100t/D.0/1.3/mig.prj
+  raw: https://raw.githubusercontent.com/Digilent/vivado-boards/master/new/board_files/nexys-a7-100t/D.0/1.3/mig.prj
+  Last commit touching the file: c9000e61109c12bcb18f7b65aeaac963d1937a5b (2022-12-31). Downloaded 2026-12-02.
+  Changes from Digilent's file (everything else verbatim):
+  1. ModuleName design_1_mig_7series_0_0 -> mig_ddr2 (the IP name used by create_mig.tcl).
+  2. SystemClock Single-Ended (pin E3) -> No Buffer: E3 feeds the clock wizard in mig_test_top,
+     which drives sys_clk_i with 100 MHz; one pin cannot feed two input buffers.
+  3. PortInterface AXI -> NATIVE, AXIParameters block removed: MemPort64ToMig drives app_*.
+  Ordering was already Strict in Digilent's file and is unchanged.
+  Digilent's file lists FPGADevice/selected 7a/xc7a50t-csg324 (the pin-compatible part);
+  TargetFPGA is xc7a100t-csg324/-1, unchanged.
