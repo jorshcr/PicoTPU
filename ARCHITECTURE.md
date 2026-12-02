@@ -38,7 +38,7 @@ This note records the side-chat design direction; no model quantization or hardw
 
 Selected one DSP48E1 per MAC for the 64-MAC array. The main `hardware/rtl/MAC.sv` now uses `(* use_dsp = "yes" *)`, the direct signed expression `acc <= acc + inA * inB`, and synchronous accumulator reset. Operand-forwarding registers retain asynchronous reset and pause on clear. Reset must span a rising clock edge to clear the accumulator. No extra compute pipeline stage was added.
 
-Vivado 2024.1 out-of-context synthesis of `ConvEngineTop`, targeting `xc7a100tcsg324-1`. Counts below cover the whole engine, including both buffers and output registers. Timing was reported after synthesis with a 10 ns clock (100 MHz), not after placement/routing; the clock constraint was applied after `synth_design` in these comparison scripts.
+Vivado 2024.1 out-of-context synthesis of `Convolution_Engine`, targeting `xc7a100tcsg324-1`. Counts below cover the whole engine, including both buffers and output registers. Timing was reported after synthesis with a 10 ns clock (100 MHz), not after placement/routing; the clock constraint was applied after `synth_design` in these comparison scripts.
 
 | MAC mapping | LUTs | Flip-flops | DSP48E1 | BRAM36 | Estimated worst setup slack |
 |---|---:|---:|---:|---:|---:|
@@ -78,14 +78,14 @@ The initial design runs operations sequentially for simple RTL. Buffer layouts, 
 
 For convolution followed by 2×2 stride-2 max-pooling, map the eight array rows to two image rows of four adjacent positions each. Keep eight filters per tile. After INT8 requantization, reduce spatial lanes {0,1,4,5} and {2,3,6,7} independently per filter. A full tile writes 16 bytes. Keep the 1×8 spatial layout for other layers. This fused path is proposed, pending RTL and simulation.
 
-B advances by four columns and two rows and provides a spatial validity mask at boundaries. For 3×3 convolution, SpatialWindowGen and LineBuffer need four resident rows and conflict-free reads of four adjacent pixels from each of two rows per feed clock. C retains its existing feed length and diagonal timing. Pool by valid spatial index and filter, then acknowledge after pooled writes are accepted. A must skip the separate pooling operation for fused layers. Verify partial tiles, signed negative maxima, and DDR output addresses.
+B advances by four columns and two rows and provides a spatial validity mask at boundaries. For 3×3 convolution, Spatial_Window_Generator and Line_Buffer need four resident rows and conflict-free reads of four adjacent pixels from each of two rows per feed clock. C retains its existing feed length and diagonal timing. Pool by valid spatial index and filter, then acknowledge after pooled writes are accepted. A must skip the separate pooling operation for fused layers. Verify partial tiles, signed negative maxima, and DDR output addresses.
 
 
 ## INT8 weight layout in DDR2 and matching input order
 
 Host packing contract: read each layer from `weights.int8.bin` using its manifest offset and OIHW shape. For each group of eight output filters, align the DDR2 base to 16 bytes. Write words in input-channel, kernel-row, kernel-column order (column fastest). For kernel size S, word k = (c*S + ky)*S + kx. At byte address base + 8*k + j, store W[first_filter+j,c,ky,kx] as one signed INT8 byte; zero-fill absent filters in the final group. Lane 0 is bits [7:0]. Do not flip the kernel.
 
-Request byte_count = 8*C*S*S for each group. MIG_read writes the low 64-bit half of each 128-bit beat before the high half. Round the next group base up to 16 bytes; alignment padding is outside byte_count. For layer 1, each group contains 27 words (216 bytes), with the next group starting 224 bytes later.
+Request byte_count = 8*C*S*S for each group. MIG_Read_Engine writes the low 64-bit half of each 128-bit beat before the high half. Round the next group base up to 16 bytes; alignment padding is outside byte_count. For layer 1, each group contains 27 words (216 bytes), with the next group starting 224 bytes later.
 
 On feed clock k, input lane p supplies the activation at the same (c,ky,kx) for output position p, with convolution padding applied. Thus input lanes span eight spatial positions while weight lanes span eight filters. Reuse the packed group across spatial tiles and images.
 

@@ -11,6 +11,11 @@ set_property target_language Verilog [current_project]
 add_files [glob [file join $hw_dir rtl *.sv]]
 add_files [glob [file join $hw_dir rtl *.mem]]
 add_files -fileset constrs_1 [list [file join $board_dir PicoTPU_Top.xdc]]
+foreach constraint {read_descriptor_cdc.xdc write_tile_cdc.xdc control_cdc.xdc} {
+    set cdc_xdc [file join $board_dir $constraint]
+    add_files -fileset constrs_1 [list $cdc_xdc]
+    set_property USED_IN_SYNTHESIS false [get_files [list $cdc_xdc]]
+}
 set_property top PicoTPU_Top [current_fileset]
 set_property XPM_LIBRARIES {XPM_CDC XPM_FIFO XPM_MEMORY} [current_project]
 
