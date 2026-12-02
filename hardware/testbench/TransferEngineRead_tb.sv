@@ -22,7 +22,8 @@ module TransferEngineRead_tb;
     int biases=0;
     logic [10:0] extra_rows=0;
     logic [26:0] plane_stride_bytes=0;
-    TransferEngine dut(.*);
+    // Exercise the raw batch interface with a backpressured row sink.
+    TransferController dut(.*);
     int accepted=0,returned=0,writes=0,rows=0,ticks=0;
     function automatic logic [127:0] beat(input int n);
         if(n==2) return {32'sd3,-32'sd2,32'sd1,-32'sd8};

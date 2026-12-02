@@ -1,0 +1,115 @@
+
+****** xsim v2024.1 (64-bit)
+  **** SW Build 5076996 on Wed May 22 18:37:14 MDT 2024
+  **** IP Build 5075265 on Wed May 22 21:45:21 MDT 2024
+  **** SharedData Build 5076995 on Wed May 22 18:29:18 MDT 2024
+  **** Start of session at: Wed Dec  2 03:33:51 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/full/xsim_script.tcl
+# xsim {full} -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+progress step=0 clk=1000000 tile=0,190
+progress step=0 clk=2000000 tile=16,380
+progress step=0 clk=3000000 tile=48,154
+progress step=0 clk=4000000 tile=80,344
+WARNING: Insufficient data from the input file for $fread
+PASS step           0 cycles     4377443
+progress step=1 clk=5000000 tile=408,415
+WARNING: Insufficient data from the input file for $fread
+PASS step           1 cycles     5655440
+progress step=2 clk=6000000 tile=0,57
+progress step=2 clk=7000000 tile=160,14
+progress step=2 clk=8000000 tile=120,180
+progress step=2 clk=9000000 tile=72,138
+progress step=2 clk=10000000 tile=24,96
+WARNING: Insufficient data from the input file for $fread
+PASS step           2 cycles    10673939
+progress step=3 clk=11000000 tile=200,207
+WARNING: Insufficient data from the input file for $fread
+PASS step           3 cycles    11312946
+progress step=4 clk=12000000 tile=0,29
+progress step=4 clk=13000000 tile=88,14
+progress step=4 clk=14000000 tile=72,0
+progress step=4 clk=15000000 tile=64,90
+WARNING: Insufficient data from the input file for $fread
+PASS step           4 cycles    15604448
+WARNING: Insufficient data from the input file for $fread
+PASS step           5 cycles    15936249
+progress step=6 clk=16000000 tile=8,12
+progress step=6 clk=17000000 tile=8,1
+progress step=6 clk=18000000 tile=16,42
+progress step=6 clk=19000000 tile=8,31
+progress step=6 clk=20000000 tile=8,20
+WARNING: Insufficient data from the input file for $fread
+PASS step           6 cycles    20160287
+WARNING: Insufficient data from the input file for $fread
+PASS step           7 cycles    20344627
+progress step=8 clk=21000000 tile=8,15
+progress step=8 clk=22000000 tile=0,16
+progress step=8 clk=23000000 tile=24,16
+progress step=8 clk=24000000 tile=16,17
+WARNING: Insufficient data from the input file for $fread
+PASS step           8 cycles    24898997
+WARNING: Insufficient data from the input file for $fread
+PASS step           9 cycles    24997318
+progress step=10 clk=25000000 tile=0,0
+progress step=10 clk=26000000 tile=8,0
+progress step=10 clk=27000000 tile=8,1
+progress step=10 clk=28000000 tile=0,2
+progress step=10 clk=29000000 tile=0,3
+WARNING: Insufficient data from the input file for $fread
+PASS step          10 cycles    29549432
+WARNING: Insufficient data from the input file for $fread
+PASS step          11 cycles    29719597
+progress step=12 clk=30000000 tile=0,0
+progress step=12 clk=31000000 tile=0,1
+progress step=12 clk=32000000 tile=0,3
+progress step=12 clk=33000000 tile=0,5
+progress step=12 clk=34000000 tile=0,7
+progress step=12 clk=35000000 tile=0,9
+progress step=12 clk=36000000 tile=8,10
+progress step=12 clk=37000000 tile=8,12
+progress step=12 clk=38000000 tile=0,1
+progress step=12 clk=39000000 tile=0,3
+progress step=12 clk=40000000 tile=0,5
+progress step=12 clk=41000000 tile=0,7
+progress step=12 clk=42000000 tile=8,8
+progress step=12 clk=43000000 tile=8,10
+progress step=12 clk=44000000 tile=8,12
+progress step=12 clk=45000000 tile=0,1
+progress step=12 clk=46000000 tile=0,3
+progress step=12 clk=47000000 tile=0,5
+WARNING: Insufficient data from the input file for $fread
+PASS step          12 cycles    47641626
+progress step=13 clk=48000000 tile=0,3
+progress step=13 clk=49000000 tile=0,11
+progress step=13 clk=50000000 tile=0,6
+progress step=13 clk=51000000 tile=8,0
+progress step=13 clk=52000000 tile=8,8
+progress step=13 clk=53000000 tile=0,3
+progress step=13 clk=54000000 tile=0,11
+progress step=13 clk=55000000 tile=0,6
+progress step=13 clk=56000000 tile=8,0
+progress step=13 clk=57000000 tile=8,8
+progress step=13 clk=58000000 tile=0,3
+progress step=13 clk=59000000 tile=8,11
+progress step=13 clk=60000000 tile=0,6
+progress step=13 clk=61000000 tile=8,0
+progress step=13 clk=62000000 tile=8,8
+progress step=13 clk=63000000 tile=0,3
+progress step=13 clk=64000000 tile=8,11
+progress step=13 clk=65000000 tile=0,6
+WARNING: Insufficient data from the input file for $fread
+PASS step          13 cycles    65414872
+progress step=14 clk=66000000 tile=0,12
+WARNING: Insufficient data from the input file for $fread
+PASS step          14 cycles    66999700
+PASS FULL 416 cycles=   66999701
+$finish called at time : 669997230 ns : File "C:/Users/joshr/AppData/Local/Temp/yolo416-6a175038-b537-423b-9261-44fe26fbd9dc/Full416.sv" Line 34
+run: Time (s): cpu = 00:00:01 ; elapsed = 00:53:09 . Memory (MB): peak = 224.969 ; gain = 0.000
+exit
+INFO: xsimkernel Simulation Memory Usage: 90232 KB (Peak: 90232 KB), Simulation CPU Usage: 3142921 ms
+INFO: [Common 17-206] Exiting xsim at Wed Dec  2 04:27:03 2026...
