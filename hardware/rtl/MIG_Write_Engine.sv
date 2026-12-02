@@ -18,8 +18,9 @@ module MIG_Write_Engine (
     // First byte includes the layer subrange, first channel, y and x offsets.
     // Each channel contributes 1..8 contiguous spatial positions on one row.
     input  logic [26:0] first_byte, channel_stride,
-    input  logic [3:0] positions, filters,
-    input  logic signed [7:0] results [0:7][0:7], // [position][filter]
+    input  logic [3:0] positions,
+    input logic [4:0] filters,
+    input  logic signed [7:0] results [0:7][0:15], // [position][filter]
 
     //-------------------------------------------//
 
@@ -40,16 +41,17 @@ module MIG_Write_Engine (
 
     // Tile traversal
     logic [26:0] channel_base, cursor;
-    logic [2:0] filter_index;
+    logic [3:0] filter_index;
     logic [3:0] position_index;
 
     // Snapshot the held descriptor when the synchronized request is accepted.
     typedef struct packed {
         logic [26:0] first_byte, channel_stride;
-        logic [3:0] positions, filters;
+        logic [3:0] positions;
+        logic [4:0] filters;
     } tile_descriptor_t;
     (* KEEP = "TRUE" *) tile_descriptor_t write_desc_ui;
-    (* KEEP = "TRUE" *) logic signed [7:0] write_tile_ui [0:7][0:7];
+    (* KEEP = "TRUE" *) logic signed [7:0] write_tile_ui [0:7][0:15];
 
     // Packing one 16-byte MIG beat
     logic [3:0] count;

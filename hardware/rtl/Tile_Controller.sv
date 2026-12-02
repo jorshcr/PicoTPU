@@ -4,7 +4,7 @@
 // Inputs: rows and columns of tile, k words (3x3xdepth), Outputs: tile_done once post processing is complete
 // Timing: (K + R + C + 7) Clocks per tile
 
-// Note about post-processing, as diagonals of the systolic array complete they feed into post processing module with at most 8 lanes in parallel.
+// Note about post-processing, as diagonals of the systolic array complete they feed into post processing module with up to eight valid positions across sixteen filter lanes.
 
 module Tile_Controller (
 
@@ -13,7 +13,7 @@ module Tile_Controller (
     // Tile Configs, Inputs from Layer_Controller
     input  logic [13:0] k, // # of words in a single image patch 3x3xdepth
     input  logic [3:0] rows, // # of rows to use for this tile
-    input  logic [3:0] cols, // # of cols to use for this tile
+    input  logic [4:0] cols, // # of cols to use for this tile
 
     // Other Input Signals
     input logic tile_start, // signal to start systolic array
@@ -29,8 +29,8 @@ module Tile_Controller (
     output logic start_ready, array_rst, array_en, feed_valid,
     output logic buffer_rd_en,
     output logic [13:0] buffer_addr,
-    output logic [7:0] post_lane_valid,
-    output logic [2:0] post_row_idx [0:7],
+    output logic [15:0] post_lane_valid,
+    output logic [2:0] post_row_idx [0:15],
     output logic post_last_diagonal
 
 
@@ -40,7 +40,8 @@ module Tile_Controller (
     } state_t;
     state_t state;
     logic [13:0] k_latched, rd_addr;
-    logic [3:0] rows_latched, cols_latched;
+    logic [3:0] rows_latched;
+    logic [4:0] cols_latched;
     logic [4:0] drain_cycles, drain_count;
 
 
@@ -60,7 +61,7 @@ module Tile_Controller (
             state <= IDLE;
             post_lane_valid <= '0;
             post_last_diagonal <= 0;
-            for (int c = 0; c < 8; c++) post_row_idx[c] <= 0;
+            for (int c = 0; c < 16; c++) post_row_idx[c] <= 0;
             k_latched <= 0;
             rows_latched <= 0;
             cols_latched <= 0;
@@ -83,8 +84,8 @@ module Tile_Controller (
                 INIT: begin
                     // data path
                     rd_addr <= 0;
-                    drain_count <= {1'b0, rows_latched} + {1'b0, cols_latched} - 5'd2;
-                    drain_cycles <= {1'b0, rows_latched} + {1'b0, cols_latched} - 5'd2;
+                    drain_count <= {1'b0, rows_latched} + cols_latched - 5'd2;
+                    drain_cycles <= {1'b0, rows_latched} + cols_latched - 5'd2;
 
                     // state transitions
                     state <= PRIME;
@@ -102,8 +103,8 @@ module Tile_Controller (
 
                     // state transitions
                     if (rd_addr == k_latched) begin
-                        post_lane_valid <= 8'b1;
-                        for (int c = 0; c < 8; c++) post_row_idx[c] <= 0;
+                        post_lane_valid <= 16'b1;
+                        for (int c = 0; c < 16; c++) post_row_idx[c] <= 0;
                         post_last_diagonal <= (drain_cycles == 0);
                         if (drain_cycles == 0) state <= CAPTURE;
                         else state <= DRAIN;
@@ -112,14 +113,14 @@ module Tile_Controller (
                 DRAIN: begin
                     // data path
                     // Advance each active column to its next row.
-                    for (int c = 0; c < 8; c++) begin
+                    for (int c = 0; c < 16; c++) begin
                         if (post_lane_valid[c]) begin
                             post_lane_valid[c] <= ({1'b0, post_row_idx[c]} + 4'd1 < rows_latched);
                             post_row_idx[c] <= post_row_idx[c] + 1'b1;
                         end
                     end
                     // Row zero enters the next column each clock.
-                    for (int c = 1; c < 8; c++) begin
+                    for (int c = 1; c < 16; c++) begin
                         if (c < cols_latched && post_lane_valid[c-1] && post_row_idx[c-1] == 0) begin
                             post_lane_valid[c] <= 1;
                             post_row_idx[c] <= 0;

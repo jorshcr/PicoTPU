@@ -35,7 +35,8 @@ module Layer_Controller (
 
     // MIG_Write_Engine descriptor for the current unpooled convolution tile.
     output logic [26:0] first_byte, channel_stride,
-    output logic [3:0] positions, filters,
+    output logic [3:0] positions,
+    output logic [4:0] filters,
 
     // Engine-clock interface to Spatial_Window_Generator (prepare held until ready).
     output logic [8:0] tile_x, tile_y,
@@ -59,7 +60,8 @@ module Layer_Controller (
     state_t state;
     logic [8:0] layer_width, layer_height;
     logic [10:0] filters_left;
-    logic [3:0] rows, cols;
+    logic [3:0] rows;
+    logic [4:0] cols;
     wire last_x = tile_x + 10'd8 >= layer_width;
     wire last_y = tile_y + 10'd1 >= layer_height;
 
@@ -141,8 +143,8 @@ module Layer_Controller (
         layer_width <= x_out;
         layer_height <= y_out;
         load_weight <= 1;
-        cols <= d_out > 8 ? 4'd8 : d_out[3:0];
-        filters_left <= d_out > 8 ? d_out - 11'd8 : 0;
+        cols <= d_out > 16 ? 5'd16 : d_out[4:0];
+        filters_left <= d_out > 16 ? d_out - 11'd16 : 0;
         tile_x <= 0;
         tile_y <= 0;
     endtask
@@ -188,11 +190,11 @@ module Layer_Controller (
                 end else if (filters_left != 0) begin
                     tile_x <= 0;
                     tile_y <= 0;
-                    group_base <= group_base + (channel_stride << 3);
-                    output_row_base <= group_base + (channel_stride << 3);
-                    first_byte <= group_base + (channel_stride << 3);
-                    cols <= filters_left > 8 ? 4'd8 : filters_left[3:0];
-                    filters_left <= filters_left > 8 ? filters_left - 11'd8 : 0;
+                    group_base <= group_base + (channel_stride << 4);
+                    output_row_base <= group_base + (channel_stride << 4);
+                    first_byte <= group_base + (channel_stride << 4);
+                    cols <= filters_left > 16 ? 5'd16 : filters_left[4:0];
+                    filters_left <= filters_left > 16 ? filters_left - 11'd16 : 0;
                     load_weight <= 1;
                     state <= LOAD_WEIGHT;
                 end else state <= DONE;

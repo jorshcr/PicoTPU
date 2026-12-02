@@ -36,11 +36,11 @@ module MIG_Read_Engine (
     // Weight BRAM write port (engine_clk)
     output logic weight_wr_en,
     output logic [13:0] weight_wr_addr,
-    output logic [63:0] weight_wr_data,
+    output logic [127:0] weight_wr_data,
 
     // One signed INT32 bias per filter, written on engine_clk.
     output logic bias_wr_en,
-    output logic [2:0] bias_addr,
+    output logic [3:0] bias_addr,
     output logic signed [31:0] bias_data,
 
     // Input row writer (engine_clk)
@@ -160,7 +160,7 @@ module MIG_Read_Engine (
         .injectsbiterr(1'b0), .injectdbiterr(1'b0)
     );
 
-    logic upper_half, waiting_for_rows;
+    logic waiting_for_rows;
     wire batch_last = fifo_out[136];
     wire available = !engine_rst && !fifo_rd_busy && !fifo_empty && !waiting_for_rows;
     assign row_data = fifo_out[127:0];
@@ -168,18 +168,18 @@ module MIG_Read_Engine (
     assign row_last = fifo_out[133];
     assign row_valid = available && !fifo_out[135] && !fifo_out[134];
     assign weight_wr_en = available && fifo_out[134];
-    assign weight_wr_data = upper_half ? row_data[127:64] : row_data[63:0];
+    assign weight_wr_data = row_data;
     assign bias_wr_en = available && fifo_out[135];
     assign bias_data = row_data[32*bias_addr[1:0] +: 32];
     assign fifo_pop = (bias_wr_en && bias_addr[1:0] == 3) || (row_valid && row_ready) ||
-                      (weight_wr_en && (upper_half || row_bytes <= 8));
+                      weight_wr_en;
 
-    // Weight transfers contain whole 64-bit words and start at BRAM word 0.
+    // Weight transfers contain whole 128-bit words and start at BRAM word 0.
     // Row writer holds tile_inputs_ready high once this tile can feed PRIME.
     always_ff @(posedge engine_clk) begin
         if (engine_rst) begin
             bias_addr <= 0;
-            upper_half <= 0;
+
             weight_wr_addr <= 0;
             waiting_for_rows <= 0;
             commit_toggle <= 0;
@@ -189,7 +189,7 @@ module MIG_Read_Engine (
                 if (fifo_pop && row_last) commit_toggle <= !commit_toggle;
             end
             if (weight_wr_en) begin
-                upper_half <= !fifo_pop;
+
                 weight_wr_addr <= weight_wr_addr + 1'b1;
                 if (fifo_pop && row_last) begin
                     weight_wr_addr <= 0;

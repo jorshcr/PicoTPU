@@ -7,10 +7,10 @@ Memory map (from hardware/rtl/planar_network_<size>.mem, CameraFrameWriter.sv, S
   FRAME     0x0000000  raw camera crop, size x size RGB565, 4 pixels per 8-byte word,
                        pixel i of a word in bits [16i+15:16i] (int_ref.pack_frame)
   MAP_A     0x1000000  network input (written by CameraFrameWriter), then even-step outputs
-  BIASES    0x1400000  8 little-endian int32 per filter group of 8 (32 bytes), layers in order
+  BIASES    0x1400000  16 little-endian int32 per filter group (64 bytes), layers in order
   MAP_B     0x1800000 (416) / 0x1200000 (256)  odd-step outputs; the final output is here
-  WEIGHTS   0x2000000  per conv layer, per filter group: int_ref.pack_weights words
-                       ((c, ky, kx) order, 8 filters per word), padded to 16 bytes
+  WEIGHTS   0x2000000  per conv layer, per filter group: packed INT8 vectors
+                       ((c, ky, kx) order, 16 filters per word), padded to 16 bytes
 Feature maps are planar: byte(c, y, x) = base + (c * H + y) * P + x, P = W rounded up to 16.
 Bytes x >= W of a row are padding and are not part of the result.
 Network input: camera_prep(frame) = int_ref.frame_prep(frame, size) on the size x size crop
@@ -84,8 +84,16 @@ def camera_prep(frame):
 
 
 def weight_group_bytes(cin, ks):
-    """DDR bytes of one filter group's weights: K_WORDS 8-byte words padded to 16 bytes."""
-    return -(-cin * ks * ks * 8 // 16) * 16
+    """One 128-bit weight vector per MAC feed clock."""
+    return cin * ks * ks * 16
+
+
+def pack_filter_group_data(weights, bias):
+    cout, cin, ky, kx = weights.shape
+    pad = (-cout) % 16
+    padded = np.pad(weights, ((0, pad), (0, 0), (0, 0), (0, 0)))
+    vectors = padded.reshape(-1, 16, cin, ky, kx).transpose(0, 2, 3, 4, 1)
+    return vectors.astype(np.int8).tobytes(), np.pad(bias, (0, pad)).astype('<i4').tobytes()
 
 
 def table_row(step):
@@ -130,13 +138,10 @@ def build(net, size):
             cout, cin, ks, _ = s['w'].shape
             assert cin == c and 0 <= s['shift'] <= 15
             row.update(cout=cout, ks=ks, shift=s['shift'], act=int(s['act']), wt=wt, bi=bi)
-            groups = int_ref.pack_weights(s['w']).astype('<u8').reshape(-(-cout // 8), cin * ks * ks)
-            for g in groups:
-                data = g.tobytes()
-                weights += data + bytes(weight_group_bytes(cin, ks) - len(data))
-            bias = int_ref.pack_bias(s['b']).astype('<u8').tobytes()
+            packed, bias = pack_filter_group_data(s['w'], s['b'])
+            weights += packed
             biases += bias
-            wt += len(groups) * weight_group_bytes(cin, ks)
+            wt += len(packed)
             bi += len(bias)
             c = cout
         rows.append(row)
@@ -184,15 +189,13 @@ def net_from_ddr(read, rows):
         if r['pool']:
             net.append({'type': 'pool', 'stride': r['stride']})
             continue
-        groups = -(-r['cout'] // 8)
-        per = weight_group_bytes(r['cin'], r['ks'])
-        k_bytes = r['cin'] * r['ks'] * r['ks'] * 8
-        data = read(r['wt'], groups * per)
-        words = np.concatenate([np.frombuffer(data[g * per:g * per + k_bytes], '<u8')
-                                for g in range(groups)])
-        net.append({'type': 'conv',
-                    'w': int_ref.unpack_weights(words, r['cout'], r['cin'], r['ks']),
-                    'b': int_ref.unpack_bias(np.frombuffer(read(r['bi'], 32 * groups), '<u8'), r['cout']),
+        groups = -(-r['cout'] // 16)
+        size = groups * weight_group_bytes(r['cin'], r['ks'])
+        vectors = np.frombuffer(read(r['wt'], size), np.int8).reshape(
+            groups, r['cin'], r['ks'], r['ks'], 16)
+        weights = vectors.transpose(0, 4, 1, 2, 3).reshape(-1, r['cin'], r['ks'], r['ks'])
+        net.append({'type': 'conv', 'w': weights[:r['cout']],
+                    'b': np.frombuffer(read(r['bi'], 64 * groups), '<i4')[:r['cout']],
                     'shift': r['shift'], 'act': bool(r['act'])})
     return net
 
