@@ -31,3 +31,11 @@ PicoTPU_Top
 5. **Export.** The PC reads the saved frame and raw predictions over UART, decodes detections, applies non-maximum suppression, and draws boxes and labels.
 
 The inference engine runs at 100 MHz. Pooling and DDR transfers run on the 81.25 MHz MIG user clock. Synchronized requests and acknowledgments protect held transfer descriptors and tile results across that boundary. An asynchronous FIFO carries DDR read responses back to the engine.
+
+## PC link
+
+The PC reaches DDR2 through `UartDdrBridge` only during two windows. The first is from calibration until START commits the model upload (STATUS `model_request`). The second is from the end of a run until START releases the results (STATUS `export_active`). Captures and runs start only from BTNC. `software/host/fpga_link.py` documents the frame format and the STATUS bits. `software/golden/planar.py` documents the DDR2 memory map, the planar feature-map layout and the model image format.
+
+## Archived design (dev branch)
+
+The dev branch keeps an earlier single-clock design, archived as is. Everything ran on the MIG ui_clk, and the UART loader, camera writer, convolution and pooling shared DDR2 through one `MemArbiter`. `SystemCore_tb` simulated the whole flow there: SCCB, model upload, capture, run, STATUS and output against `int_ref`.

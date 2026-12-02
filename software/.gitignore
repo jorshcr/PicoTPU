@@ -9,3 +9,6 @@ __pycache__/
 /models/tiny-yolov2/*
 !/models/tiny-yolov2/yolov2-tiny.cfg
 !/models/tiny-yolov2/coco.names
+# Captured frames and results from host/demo.py and host/show_frame.py
+/demo_out/
+/camera_out/

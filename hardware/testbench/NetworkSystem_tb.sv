@@ -18,7 +18,7 @@ module NetworkSystem_tb;
     logic net_start=0;
     wire net_done,net_error,step_done,app_en,app_wdf_wren,app_wdf_end;
     wire [4:0] step_index,error_step;
-    inference_top #(.TABLE_FILE("network_smoke.mem"),.NUM_STEPS(3)) dut
+    inference_top #(.TABLE_FILE("../testbench/network_smoke.mem"),.NUM_STEPS(3)) dut
         (.init_calib_complete(1'b1), .*);
     always @(posedge ui_clk) begin
         tick <= tick+1;
