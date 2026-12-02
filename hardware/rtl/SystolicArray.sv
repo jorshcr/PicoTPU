@@ -32,7 +32,8 @@ generate
             logic signed [7:0] aDelay [0:i-1];
             logic signed [7:0] bDelay [0:i-1];
 
-            always_ff @(posedge clk or posedge rst) begin
+            // Synchronous reset: rst comes from TileController's decoded array_rst, which can glitch.
+            always_ff @(posedge clk) begin
                 if (rst) begin
                     for (int stage = 0; stage < i; stage++) begin
                         aDelay[stage] <= 0;

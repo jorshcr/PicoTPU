@@ -15,7 +15,8 @@ module MAC (
         if (rst || clear) acc <= 0;
         else if (en) acc <= acc + inA * inB;
     end
-    always_ff @(posedge clk or posedge rst) begin
+    // Synchronous reset: rst comes from TileController's decoded array_rst, which can glitch.
+    always_ff @(posedge clk) begin
         if (rst) begin
             passA <= 0;
             passB <= 0;
