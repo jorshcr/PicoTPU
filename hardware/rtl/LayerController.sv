@@ -7,11 +7,11 @@ module LayerController (
     // Layer configs, input and output sizes
     input logic [8:0] x_in, 
     input logic [8:0] y_in,
-    input logic [9:0] d_in,
+    input logic [10:0] d_in,
 
     input logic [8:0] x_out, 
     input logic [8:0] y_out,
-    input logic [9:0] d_out,
+    input logic [10:0] d_out,
 
     // Start and handshake signals
     input logic layer_start,
@@ -37,10 +37,10 @@ module LayerController (
 
     logic [8:0] x_in_latched, y_in_latched; 
     logic [8:0] layer_width, layer_height;
-    logic [9:0] d_in_latched;
+    logic [10:0] d_in_latched;
 
     logic [8:0] x_left, y_left;
-    logic [9:0] filters_left;
+    logic [10:0] filters_left;
 
     // d_in determines k = 3x3xd_in
     // d_out determines num of filters to apply
@@ -62,7 +62,7 @@ module LayerController (
         layer_height <= y_out;
         load_weight <= 1;
         cols <= d_out > 8 ? 4'd8 : d_out[3:0];
-        filters_left <= d_out > 8 ? d_out - 10'd8 : 0;
+        filters_left <= d_out > 8 ? d_out - 11'd8 : 0;
         x_left <= x_out;
         y_left <= y_out;
     endtask
@@ -130,7 +130,7 @@ module LayerController (
                         end else if (filters_left != 0) begin
                             load_weight <= 1;
                             cols <= filters_left > 8 ? 4'd8 : filters_left[3:0];
-                            filters_left <= filters_left > 8 ? filters_left - 10'd8 : 0;
+                            filters_left <= filters_left > 8 ? filters_left - 11'd8 : 0;
                             x_left <= layer_width;
                             y_left <= layer_height;
                         end
