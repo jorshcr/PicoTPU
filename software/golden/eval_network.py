@@ -6,7 +6,9 @@
 2. Accuracy: decode with quantize_int8.py's region decoder, NMS and scoring; report
    precision, recall and F1 next to the FP32 baseline and the INT8 simulation.
    Also runs the integer network on OpenCV's bilinear input blob, to separate the
-   resize choice from integer arithmetic.
+   resize choice from integer arithmetic, and on the camera hardware path: each image is
+   converted to a 640 x 480 RGB565 frame (int_ref.bgr_to_rgb565) and prepared by
+   int_ref.frame_prep (what FramePrep.sv computes).
 3. Divergence: per stage (conv + its pool), relative RMS error of the integer output
    (bilinear input, dequantized) against the FP32 network, averaged over images.
 Writes outputs/int-network-256/results.json.
@@ -68,7 +70,7 @@ def main():
     sim = json.loads((SOFTWARE / 'outputs/int8-validation/results.json').read_text())
     sim256 = next(r for r in sim['results'] if r['size'] == 256)['int8_simulated']
 
-    rows = {'nearest': [], 'bilinear': []}
+    rows = {'nearest': [], 'bilinear': [], 'camera': []}
     err_num, err_den = np.zeros(9), np.zeros(9)
     for n, rec in enumerate(baseline['images']):
         image = cv2.imread(str(IMAGES / rec['image']))
@@ -76,7 +78,8 @@ def main():
         out_ddr, maps_ddr = int_ref.run_network(image, net_ddr)
         if not all(np.array_equal(a, b) for a, b in zip(maps, maps_ddr)):
             raise AssertionError(f'{rec["image"]}: DDR model differs from quantizer model')
-        variants = {'nearest': out, 'bilinear': int_ref.run_layers(bilinear_input(image), net)}
+        variants = {'nearest': out, 'bilinear': int_ref.run_layers(bilinear_input(image), net),
+                    'camera': int_ref.run_network(int_ref.bgr_to_rgb565(image), net)}
         for name, result in variants.items():
             logits = result if name == 'nearest' else result[0]
             blob = (logits.astype(np.float32) * 2.0 ** -frac[-1]).transpose(2, 0, 1)[None]
@@ -98,7 +101,8 @@ def main():
     table = {'FP32 (OpenCV, bilinear)': baseline['summary']['256'],
              'INT8 simulation (quantize_int8.py)': sim256,
              'Integer int_ref, nearest resize': summarize(rows['nearest']),
-             'Integer int_ref, bilinear input': summarize(rows['bilinear'])}
+             'Integer int_ref, bilinear input': summarize(rows['bilinear']),
+             'Integer int_ref, camera path (RGB565)': summarize(rows['camera'])}
     rel = np.sqrt(err_num / err_den)
     print('PASS self-consistency: model_256.bin reproduces every step on all 100 images')
     print(f'{"":36s} {"dets":>5s} {"TP":>4s} {"FP":>4s} {"FN":>4s} {"P %":>6s} {"R %":>6s} {"F1 %":>6s}')

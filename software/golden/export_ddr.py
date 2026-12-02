@@ -9,7 +9,7 @@ Outputs:
 
 Memory map (8-byte word addresses; every region starts on a 4096-word boundary, so on a
 128-bit MIG word):
-  FRAME    saved camera frame, 640 x 480 RGB565 (76800 words)
+  FRAME    saved camera frame, 640 x 480 RGB565 (76800 words, int_ref.pack_frame layout)
   FMAP_A   ping-pong feature map A, sized for the largest feature map; holds the input image
   FMAP_B   ping-pong feature map B, same size
   OUTPUT   final 8 x 8 x 425 int8 logits (int_ref feature-map layout)

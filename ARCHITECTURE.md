@@ -59,9 +59,9 @@ The Nexys A7 captures one OV7670 frame on the first button press and runs Tiny Y
 
 | Controller | Responsibility | Completion |
 | --- | --- | --- |
-| A — network | Follows the fixed layer order, starting B for convolutions and the pooling engine for pooling. | Final predictions are stored. |
-| B — convolution layer | Moves inputs, weights, and outputs through the shared DDR2 MIG interface. Walks the spatial tiles for each filter group, reusing its weights and starting C for each tile. | The final tile's output writes are accepted. |
-| C — tile | Runs the 8×8 output-stationary systolic array for the requested active rows, columns, and dot-product length. Postprocesses each diagonal as it finishes. | The processed tile is valid and held until B acknowledges it. |
+| A: network | Follows the fixed layer order, starting B for convolutions and the pooling engine for pooling. | Final predictions are stored. |
+| B: convolution layer | Moves inputs, weights, and outputs through the shared DDR2 MIG interface. Walks the spatial tiles for each filter group, reusing its weights and starting C for each tile. | The final tile's output writes are accepted. |
+| C: tile | Runs the 8×8 output-stationary systolic array for the requested active rows, columns, and dot-product length. Postprocesses each diagonal as it finishes. | The processed tile is valid and held until B acknowledges it. |
 
 Array rows represent output pixel positions and columns represent output channels. The engine uses INT8 operands and INT32 accumulation. DDR2 holds the original frame separately from inference buffers so the PC receives the image that produced the detections.
 
@@ -156,6 +156,21 @@ These match `MemPort64ToMig.sv` as written. `hardware/board/mig_test/` holds the
 | 0x05 STATUS | ignored | status_in byte |
 
 NAK extra is a reason byte: 1 checksum, 2 bad count, 3 unknown command. A partial frame is dropped after a framing error or a 2^24-clock (206 ms) gap; the PC retries frames that get no response. One frame is outstanding at a time. READ keeps reads in flight within the free space of the 32-word response FIFO, so responses never wait. `software/host/fpga_link.py` is the PC side (pyserial), with `--loopback-sim` using a Python model of the bridge.
+
+## OV7670 camera path (capture and FramePrep)
+
+The camera path brings one frame into DDR and turns it into the network input; `int_ref.frame_prep` is the reference.
+
+- `Ov7670Sccb` (ui_clk) writes the register table `ov7670_rgb565_vga.mem` once after reset over SCCB at 100 kHz: soft reset, a 10 ms wait, then RGB565 VGA with PCLK = XCLK = 24 MHz. The values are from the Linux `ov7670.c` driver, with three changes noted in the file.
+- `Ov7670Capture` captures one frame per request into the FRAME region through MemArbiter port 3.
+  - The request crosses into PCLK, and `Ov7670FrameGrab` waits for the next VSYNC, then packs four RGB565 pixels per 8-byte word: word = base + 160y + x/4, pixel x%4 in bits [16i+15:16i].
+  - Words cross back to ui_clk through `AsyncFifo` (32 words, Gray-coded pointers, 2-flop synchronizers, plain RTL).
+  - Done and the error flags cross back through 2-flop synchronizers. The error covers a FIFO overflow or a short frame.
+- `FramePrep` (ui_clk) reads the frame and writes the 256 x 256 x 3 int8 map in the int_ref layout to FMAP_A, the network input.
+  - Resize: source y = floor(dy * 480 / 256) and source x = floor(dx * 640 / 256), so one block of 8 outputs needs 5 frame words.
+  - Color: RGB565 is expanded by bit replication, then each channel becomes q = (v + 2) >> 2, which equals round(v * 64 / 255) for every 8-bit v.
+  - It shares port 3 with capture through a mux that selects FramePrep while it is busy; the two never run at the same time.
+- The hardware input path costs a little accuracy against the BGR nearest-neighbour path: on the 100-image val2017 set, F1 is 27.48% against 28.15% (eval_network.py).
 
 ## Design decisions (dev and master merge, 2026-12-02)
 

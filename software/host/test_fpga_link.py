@@ -101,6 +101,29 @@ def test_model_upload_time():
     print('PASS model upload: verified and wire time matches the estimate')
 
 
+def test_show_frame():
+    """show_frame reads FRAME and the input map, saves both PNGs, and checks frame_prep."""
+    import cv2
+    import show_frame
+    sys.path.insert(0, str(fl.SOFTWARE / 'golden'))
+    import int_ref
+    link = fl.BridgeModel()
+    layout = fl.load_layout()
+    frame = np.random.default_rng(7).integers(0, 1 << 16, (480, 640)).astype(np.uint16)
+    fb, ib = layout['regions']['FRAME']['base'], layout['input']['base']
+    packed = int_ref.pack_frame(frame).astype('<u8').tobytes()
+    link.mem[8 * fb:8 * fb + len(packed)] = packed
+    prepped = int_ref.pack_fmap(int_ref.frame_prep(frame)).astype('<u8').tobytes()
+    link.mem[8 * ib:8 * ib + len(prepped)] = prepped
+    with tempfile.TemporaryDirectory() as d:
+        assert show_frame.show(link, d)
+        assert cv2.imread(str(Path(d) / 'frame.png')).shape == (480, 640, 3)
+        assert cv2.imread(str(Path(d) / 'prepped.png')).shape == (256, 256, 3)
+        link.mem[8 * ib + 100] ^= 1
+        assert not show_frame.show(link, d)
+    print('PASS show_frame: frame and input map read back, PNGs saved, frame_prep match and mismatch detected')
+
+
 def test_cli():
     """The command line runs against --loopback-sim."""
     for args in (['ping'], ['status'], ['start'], ['memtest', '--mbytes', '1']):
@@ -112,6 +135,6 @@ def test_cli():
 
 if __name__ == '__main__':
     for test in (test_commands, test_blocks, test_naks_and_retries, test_upload_and_output,
-                 test_model_upload_time, test_cli):
+                 test_model_upload_time, test_show_frame, test_cli):
         test()
     print('PASS: fpga_link loopback-sim tests')

@@ -11,6 +11,8 @@ Scripts in this folder run in Vivado 2024.1 batch mode. They write reports to `r
 | `program_board.tcl` | Programs the board over USB-JTAG (`-tclargs <bit>` for another bitstream) |
 | `build_uart_test.tcl` | Full build of the USB-UART to DDR2 link design `uart_test_top` |
 | `uart_test/` | UART link test RTL and `uart_test.xdc` (bridge simulated by `hardware/testbench/UartDdrBridge_tb.sv`) |
+| `build_camera_test.tcl` | Full build of the OV7670 camera test design `camera_test_top` |
+| `camera_test/` | Camera test RTL and `camera_test.xdc` (blocks simulated by `Ov7670Capture_tb`, `FramePrep_tb`, `Ov7670Sccb_tb`) |
 | `mig_test/` | DDR2 test RTL and `mig_test.xdc` (simulated by `hardware/testbench/MigTestCore_tb.sv`) |
 
 ## Steps, in order
@@ -145,3 +147,62 @@ This design puts `UartDdrBridge` on the USB-UART at 3 Mbaud, using MemArbiter po
    - The Slice LUTs, Slice Registers, Block RAM Tile and DSPs rows of `reports/uart_test_utilization.txt`.
    - Any CRITICAL WARNING or ERROR lines from `reports/build_uart_test.log`.
    - If a command fails: its full output, plus whether LED3 was on and whether the left display digits moved.
+
+## OV7670 camera to DDR2 (camera_test_top)
+
+This design configures the OV7670 over SCCB, captures one 640 x 480 RGB565 frame into DDR, and converts it into the network's 256 x 256 x 3 int8 input with `FramePrep`. The UART bridge from the previous section stays in, so the PC can read both results.
+
+1. **Check the camera wiring first.** The pin mapping below is an assumption: compare it with the physical wiring before building. If it differs, edit only the `PACKAGE_PIN` values in `camera_test/camera_test.xdc`, whose marked block at the top shows the same table.
+
+   **ASSUMED OV7670 WIRING, TO BE CONFIRMED:**
+
+   | Pmod pin | FPGA pin | Camera signal | Pmod pin | FPGA pin | Camera signal |
+   |---|---|---|---|---|---|
+   | JA1 | C17 | D0 | JA7 | D17 | D4 |
+   | JA2 | D18 | D1 | JA8 | E17 | D5 |
+   | JA3 | E18 | D2 | JA9 | F18 | D6 |
+   | JA4 | G17 | D3 | JA10 | G18 | D7 |
+   | JB1 | D14 | PCLK | JB7 | E16 | SIOC |
+   | JB2 | F16 | HREF | JB8 | F13 | SIOD |
+   | JB3 | G16 | VSYNC | JB9 | G13 | RESET (driven high) |
+   | JB4 | H14 | XCLK (24 MHz out) | JB10 | H16 | PWDN (driven low) |
+
+   - Camera 3.3 V and GND go to Pmod pins 6/12 and 5/11.
+   - PCLK on JB1 is not a clock-capable pin, so the XDC sets `CLOCK_DEDICATED_ROUTE FALSE` for it. If you can move PCLK to JB3 or JB10 (MRCC pins), that line can go.
+
+2. **Build** (about 15 to 30 minutes):
+   ```
+   cd hardware/board
+   vivado -mode batch -source build_camera_test.tcl -log reports/build_camera_test.log -journal reports/build_camera_test.jou
+   ```
+   The bitstream lands in `hardware/board/build/camera_test_top.bit`.
+
+3. **Program the board** (same JTAG setup as above):
+   ```
+   vivado -mode batch -source program_board.tcl -tclargs build/camera_test_top.bit -log reports/program.log -journal reports/program.jou
+   ```
+
+4. **Check the LEDs after programming:**
+   - **LED0:** on within a second (MIG calibration done).
+   - **LED1:** on about 0.1 s later (all 169 SCCB register writes sent).
+
+5. **Capture and prepare:**
+   - Press **BTNC** to capture a frame. **LED2** lights when it is in DDR, and the left four display digits count captures.
+   - Press **BTNU** to run FramePrep. **LED3** lights when the 256 x 256 input is written.
+   - **LED4** means a capture error: the FIFO overflowed, or the frame was short.
+   - `--capture` in the next step sends START over the UART, which captures like BTNC. FramePrep still needs BTNU.
+
+6. **Read both images back**, from `software/`, replacing PORT:
+   ```
+   .venv/bin/python host/show_frame.py --port PORT --out camera_out
+   ```
+   This writes `camera_out/frame.png` (640 x 480, as captured) and `camera_out/prepped.png` (256 x 256, the network input). It also recomputes `int_ref.frame_prep` from the frame it read and prints how many of the 24576 input words differ; it should say `0 of 24576 words differ (bit-exact)`. The first line printed is the STATUS byte with its five flags.
+
+7. **What to paste back:**
+   - Whether the wiring table matched, or what you changed.
+   - The LED states after programming, after BTNC and after BTNU.
+   - The full output of `show_frame.py`, and the two PNGs (or a description of them: correct colors, upright, not mirrored).
+   - `reports/camera_test_clock_slack.txt` (whole file; `cam_pclk` should appear with positive slack).
+   - The Slice LUTs, Slice Registers, Block RAM Tile, DSPs, Bonded IOB and MMCME2_ADV rows of `reports/camera_test_utilization.txt`.
+   - Any CRITICAL WARNING or ERROR lines from `reports/build_camera_test.log`.
+   - If the image looks wrong: whether the colors are swapped (red and blue), shifted, or the picture is noise. These point to different causes: the RGB565 byte order, the data pins, or PCLK.

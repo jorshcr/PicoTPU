@@ -13,6 +13,10 @@ Arithmetic
 - Network input (run_network): pixel-center nearest-neighbour resize of the BGR frame to
   256 x 256, src = ((2 * dst + 1) * src_size) // (2 * 256) on each axis, then BGR to RGB,
   then q = round(v * 64 / 255) (6 fractional bits, 0..64; v * 64 / 255 is never a tie).
+- Camera input (frame_prep, what FramePrep.sv computes): 640 x 480 RGB565 frame, nearest
+  neighbour with src = (dst * src_size) // 256, bit replication to 8 bits per channel
+  (r8 = r5 << 3 | r5 >> 2, g8 = g6 << 2 | g6 >> 4, b8 = b5 << 3 | b5 >> 2), then
+  q = (v + 2) >> 2, which equals round(v * 64 / 255) = (128 v + 255) // 510 for all v in 0..255.
 - maxpool is 2x2. Stride 2 floors H and W. Stride 1 keeps H x W and pads the
   bottom and right with -128.
 
@@ -30,6 +34,8 @@ DDR data layout
 - Biases: 8 int32 per group in 4 words at b_base + 4g + i.
   Filter 8g + 2i is in bits [31:0], filter 8g + 2i + 1 in bits [63:32].
   Filters past Cout have bias 0.
+- Camera frame (FRAME region): 640 x 480 RGB565, word = base + 160 * y + x // 4, pixel x % 4
+  in bits [16i+15:16i]; pixel value = R[4:0] G[5:0] B[4:0] from bit 15 down.
 - One 128-bit MIG word n holds 8-byte word 2n in bits [63:0] and word 2n + 1 in
   bits [127:64].
 """
@@ -184,6 +190,47 @@ def preprocess(image_bgr, size=256):
     return ((128 * rgb + 255) // 510).astype(np.int8)
 
 
+def bgr_to_rgb565(image_bgr, width=640, height=480):
+    """BGR uint8 image -> uint16 [height, width] RGB565 frame, as the camera would deliver it:
+    area resize to width x height, then each channel truncated to 5/6/5 bits."""
+    import cv2
+    im = cv2.resize(image_bgr, (width, height), interpolation=cv2.INTER_AREA).astype(np.uint16)
+    b, g, r = im[..., 0], im[..., 1], im[..., 2]
+    return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+
+
+def pack_frame(frame):
+    """uint16 [H, W] RGB565 frame (W multiple of 4) -> uint64 words, 4 pixels per word."""
+    return np.ascontiguousarray(frame.astype('<u2')).view('<u8').reshape(-1).astype(np.uint64)
+
+
+def unpack_frame(words, h=480, w=640):
+    """Inverse of pack_frame: uint64 words -> uint16 [h, w]."""
+    return np.ascontiguousarray(np.asarray(words, dtype='<u8')).view('<u2').reshape(h, w).copy()
+
+
+def frame_prep(frame, size=256):
+    """uint16 [480, 640] RGB565 frame -> int8 [size, size, 3] RGB at 6 fractional bits (0..64).
+
+    Bit-exact model of FramePrep.sv: nearest neighbour src = (dst * src_size) // size, RGB565
+    expanded to 8 bits by bit replication, then q = (v + 2) >> 2 = round(v * 64 / 255).
+    """
+    h, w = frame.shape
+    ys = (np.arange(size) * h) // size
+    xs = (np.arange(size) * w) // size
+    p = frame[ys][:, xs].astype(np.int64)
+    r5, g6, b5 = p >> 11, (p >> 5) & 63, p & 31
+    rgb = np.stack([(r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2)], axis=-1)
+    return ((rgb + 2) >> 2).astype(np.int8)
+
+
+def network_input(image):
+    """BGR uint8 [h, w, 3] image -> preprocess; uint16 [480, 640] RGB565 frame -> frame_prep."""
+    if image.ndim == 2 and image.dtype == np.uint16:
+        return frame_prep(image)
+    return preprocess(image)
+
+
 def run_layers(x, net):
     """Run network steps on int8 x [H,W,C]. net: list of dicts with 'type' 'conv' (w, b, shift,
     act) or 'pool' (stride). Returns (final int8 map, [map after each step])."""
@@ -224,13 +271,16 @@ def load_quantized(folder, size=256):
 def run_network(image_bgr, net=None, folder=None):
     """Full Tiny YOLOv2 at 256 x 256. Returns (int8 [8,8,425] logits, [input, map after each step]).
 
+    image_bgr is a BGR uint8 image (preprocess) or a uint16 [480, 640] RGB565 camera frame
+    (frame_prep, the hardware path); see network_input.
+
     net defaults to load_quantized(folder or software/models/tiny-yolov2-int8).
     """
     if net is None:
         from pathlib import Path
         folder = folder or Path(__file__).resolve().parents[1] / 'models/tiny-yolov2-int8'
         net = load_quantized(folder)
-    x = preprocess(image_bgr)
+    x = network_input(image_bgr)
     out, maps = run_layers(x, net)
     return out, [x] + maps
 
@@ -303,6 +353,15 @@ def self_test():
         raise AssertionError("shift 16 accepted")
     except ValueError:
         pass
+    v = np.arange(256)
+    assert np.array_equal((v + 2) >> 2, (128 * v + 255) // 510), "camera rounding"
+    frame = rng.integers(0, 1 << 16, (480, 640)).astype(np.uint16)
+    assert np.array_equal(unpack_frame(pack_frame(frame)), frame)
+    assert int(pack_frame(frame)[161]) >> 16 & 0xFFFF == frame[1, 5]
+    x = frame_prep(frame)
+    p = int(frame[(37 * 480) // 256, (101 * 640) // 256])
+    g8 = ((p >> 5) & 63) << 2 | ((p >> 5) & 63) >> 4
+    assert x.shape == (256, 256, 3) and x[37, 101, 1] == (g8 + 2) >> 2
     x = rng.integers(-128, 128, (5, 7, 3), dtype=np.int8)
     assert maxpool(x, 2).shape == (2, 3, 3) and maxpool(x, 1).shape == (5, 7, 3)
     print("int_ref self-test PASS")
