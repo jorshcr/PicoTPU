@@ -1,0 +1,13 @@
+s2_even
+s2_odd_hw
+s2_w20
+s2_w8_c1
+s2_w9
+s2_w34_extreme
+s2_c512
+s2_min
+s1_w8
+s1_w13
+s1_w13_extreme
+s1_c512
+s1_row
