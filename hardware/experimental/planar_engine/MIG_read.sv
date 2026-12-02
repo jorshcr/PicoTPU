@@ -9,7 +9,11 @@ module MIG_read (
     // Read descriptor from TransferEngine
     input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
     input  logic [27:0] byte_count, // Positive byte count
-    input  logic is_weight,
+    // Input batch: byte_count per channel-row, distance between channel planes.
+    // Zero extra rows is the original single-row transfer.
+    input logic [10:0] extra_rows,
+    input logic [26:0] plane_stride_bytes,
+    input  logic is_weight, is_bias,
 
     // TransferEngine request and completion (ui_clk)
     input  logic start,
@@ -34,6 +38,11 @@ module MIG_read (
     output logic [13:0] weight_wr_addr,
     output logic [63:0] weight_wr_data,
 
+    // One signed INT32 bias per filter, written on engine_clk.
+    output logic bias_wr_en,
+    output logic [2:0] bias_addr,
+    output logic signed [31:0] bias_data,
+
     // Input row writer (engine_clk)
     input  logic row_ready, tile_inputs_ready,
     output logic row_valid, row_last,
@@ -44,11 +53,15 @@ module MIG_read (
     // reset MIG too when aborting reads. Pulse start for one ui_clk.
     typedef enum logic [1:0] {IDLE, READ_DATA, WAIT_COMMIT} state_t;
     state_t state;
-    logic weight_latched, issue_enable;
+    logic bias_latched, weight_latched, issue_enable;
     logic [27:0] issue_bytes, return_bytes;
+    logic [10:0] issue_extra, return_extra;
+    logic [27:0] row_size;
+    logic [26:0] issue_row_base, plane_step;
+    wire final_response = return_bytes <= 16 && return_extra == 0;
     logic [3:0] outstanding;
     logic fifo_busy, fifo_near_full, fifo_empty, fifo_rd_busy, fifo_pop;
-    logic [134:0] fifo_out;
+    logic [136:0] fifo_out;
     logic commit_toggle, committed_before;
     (* ASYNC_REG = "TRUE" *) logic commit_meta, commit_sync;
     wire issued = app_en && app_rdy;
@@ -73,9 +86,20 @@ module MIG_read (
             case (state)
                 IDLE: if (start) begin
                     app_addr <= {1'b0, base_byte[26:1]}; // x16 MIG word address
+                    if (!is_weight && !is_bias && extra_rows != 0) begin
+                        issue_extra <= extra_rows;
+                        return_extra <= extra_rows;
+                    end else begin
+                        issue_extra <= 0;
+                        return_extra <= 0;
+                    end
+                    row_size <= byte_count;
+                    issue_row_base <= base_byte >> 1;
+                    plane_step <= plane_stride_bytes >> 1;
                     issue_bytes <= byte_count;
                     return_bytes <= byte_count;
                     weight_latched <= is_weight;
+                    bias_latched <= is_bias;
                     committed_before <= commit_sync;
                     state <= READ_DATA;
                 end
@@ -85,10 +109,18 @@ module MIG_read (
                     if (!issue_enable || issued)
                         issue_enable <= init_calib_complete && !fifo_busy &&
                             !fifo_near_full && outstanding < 7 &&
-                            issue_bytes > (issued ? 28'd16 : 28'd0);
+                            (issue_extra != 0 || issue_bytes > (issued ? 28'd16 : 28'd0));
                     if (issued) begin
-                        app_addr <= app_addr + 27'd8;
-                        issue_bytes <= issue_bytes > 16 ? issue_bytes - 16 : 0;
+                        if (issue_bytes <= 16 && issue_extra != 0) begin
+                            // Begin the next channel without waiting for returned data.
+                            issue_extra <= issue_extra - 1'b1;
+                            issue_row_base <= issue_row_base + plane_step;
+                            app_addr <= issue_row_base + plane_step;
+                            issue_bytes <= row_size;
+                        end else begin
+                            app_addr <= app_addr + 27'd8;
+                            issue_bytes <= issue_bytes > 16 ? issue_bytes - 16 : 0;
+                        end
                     end
                     case ({issued, returned})
                         2'b10: outstanding <= outstanding + 1'b1;
@@ -97,7 +129,11 @@ module MIG_read (
                     endcase
                     if (returned) begin
                         return_bytes <= return_bytes > 16 ? return_bytes - 16 : 0;
-                        if (return_bytes <= 16) state <= WAIT_COMMIT;
+                        if (final_response) state <= WAIT_COMMIT;
+                        else if (return_bytes <= 16) begin
+                            return_extra <= return_extra - 1'b1;
+                            return_bytes <= row_size;
+                        end
                     end
                 end
                 WAIT_COMMIT: if (commit_sync != committed_before) begin
@@ -108,16 +144,16 @@ module MIG_read (
         end
     end
 
-    // Metadata travels with the data across clocks: destination, last, length.
+    // FIFO metadata preserves destination, byte count, row end and batch end.
     xpm_fifo_async #(
         .FIFO_MEMORY_TYPE("distributed"), .FIFO_WRITE_DEPTH(32),
-        .WRITE_DATA_WIDTH(135), .READ_DATA_WIDTH(135),
+        .WRITE_DATA_WIDTH(137), .READ_DATA_WIDTH(137),
         .READ_MODE("fwft"), .FIFO_READ_LATENCY(0),
         .PROG_FULL_THRESH(16), .USE_ADV_FEATURES("0002"),
         .CDC_SYNC_STAGES(2)
     ) read_fifo (
         .rst(rst), .wr_clk(ui_clk), .rd_clk(engine_clk),
-        .din({weight_latched, return_bytes <= 16, valid_bytes, app_rd_data}),
+        .din({final_response, bias_latched, weight_latched, return_bytes <= 16, valid_bytes, app_rd_data}),
         .wr_en(returned), .prog_full(fifo_near_full), .wr_rst_busy(fifo_busy),
         .rd_en(fifo_pop), .dout(fifo_out), .empty(fifo_empty),
         .rd_rst_busy(fifo_rd_busy), .sleep(1'b0),
@@ -125,25 +161,33 @@ module MIG_read (
     );
 
     logic upper_half, waiting_for_rows;
+    wire batch_last = fifo_out[136];
     wire available = !engine_rst && !fifo_rd_busy && !fifo_empty && !waiting_for_rows;
     assign row_data = fifo_out[127:0];
     assign row_bytes = fifo_out[132:128];
     assign row_last = fifo_out[133];
-    assign row_valid = available && !fifo_out[134];
+    assign row_valid = available && !fifo_out[135] && !fifo_out[134];
     assign weight_wr_en = available && fifo_out[134];
     assign weight_wr_data = upper_half ? row_data[127:64] : row_data[63:0];
-    assign fifo_pop = (row_valid && row_ready) ||
+    assign bias_wr_en = available && fifo_out[135];
+    assign bias_data = row_data[32*bias_addr[1:0] +: 32];
+    assign fifo_pop = (bias_wr_en && bias_addr[1:0] == 3) || (row_valid && row_ready) ||
                       (weight_wr_en && (upper_half || row_bytes <= 8));
 
     // Weight transfers contain whole 64-bit words and start at BRAM word 0.
     // Row writer holds tile_inputs_ready high once this tile can feed PRIME.
     always_ff @(posedge engine_clk) begin
         if (engine_rst) begin
+            bias_addr <= 0;
             upper_half <= 0;
             weight_wr_addr <= 0;
             waiting_for_rows <= 0;
             commit_toggle <= 0;
         end else begin
+            if (bias_wr_en) begin
+                bias_addr <= bias_addr + 1'b1;
+                if (fifo_pop && row_last) commit_toggle <= !commit_toggle;
+            end
             if (weight_wr_en) begin
                 upper_half <= !fifo_pop;
                 weight_wr_addr <= weight_wr_addr + 1'b1;
@@ -152,7 +196,7 @@ module MIG_read (
                     commit_toggle <= !commit_toggle;
                 end
             end
-            if (fifo_pop && row_valid && row_last) waiting_for_rows <= 1;
+            if (fifo_pop && row_valid && batch_last) waiting_for_rows <= 1;
             if (waiting_for_rows && tile_inputs_ready) begin
                 waiting_for_rows <= 0;
                 commit_toggle <= !commit_toggle;

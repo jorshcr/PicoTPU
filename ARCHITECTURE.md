@@ -193,6 +193,13 @@ Agreed between both contributors when master (6428300..cf58a7f) was merged into 
 - **PoolEngine stays a separate DDR-to-DDR step.** It is built and bit-exact. The combined conv and pool tile below remains a proposal.
 - **LineBuffer.sv and SpatialWindowGen.sv are in rtl/ and tested by SpatialWindowGen_tb, but are not yet wired into ConvLayerTop.** MIG_read.sv and MIG_write.sv moved to hardware/experimental/ (see its README).
 
+### Second merge (master d3cd110, 2026-12-02): open items for discussion
+
+Master added a complete planar inference engine (`inference_top`, `ConvLayerSystem`, `WindowRowLoader`, batched `MIG_read`, planar `PoolEngine`, `LayerController` and `TransferEngine`). It is bit-exact against int_ref, but it uses the planar CHW layout, a separate engine clock, direct MIG access and an XPM FIFO, so it was kept whole in `hardware/experimental/planar_engine/` rather than replacing the build's modules. Its testbenches run in the regression.
+
+- **Conv throughput.** The planar engine needs 24.3 M engine clocks for the 256 network against 53.0 M ui_clk clocks for `InferenceCore`, with a faster memory model (see the experimental README). A likely main cause, not yet profiled, is DDR reads: it reads each input row once into `LineBuffer` and feeds the array through `SpatialWindowGen`, while `ConvLayerTop`'s `InputTileLoader` reads three x-blocks per kernel row for every output block, so a 3x3 layer reads each input word about 9 times. The open question is whether to port `WindowRowLoader`, `LineBuffer` and `SpatialWindowGen` to the int_ref layout behind `MemArbiter` (keeping these decisions), or to revisit the layout and clock decisions.
+- **Batched multi-row reads and separate bias reads** (`MIG_read`, `TransferEngine` in the experimental group) are the same kind of DDR efficiency gain, and would come with that port.
+
 ## Proposed spatial tiles for stride-2 max-pooling (Proposed, not built)
 
 For convolution followed by 2×2 stride-2 max-pooling, map the eight array rows to two image rows of four adjacent positions each. Keep eight filters per tile. After INT8 requantization, reduce spatial lanes {0,1,4,5} and {2,3,6,7} independently per filter. A full tile writes 16 bytes. Keep the 1×8 spatial layout for other layers. This fused path is proposed, pending RTL and simulation.
