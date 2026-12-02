@@ -5,7 +5,7 @@
 // model_256.bin at its mapped addresses and one val2017 image prepared by int_ref.preprocess
 // in FMAP_A. Every step's output is compared with int_ref.run_network at step_done, and the
 // final 8 x 8 x 425 OUTPUT region at step 14. Reports cycles per step and in total, and the
-// time at an 81.25 MHz MIG user clock.
+// time at an 81.25 MHz MIG user clock. Without the data it prints SKIP and exits 0.
 module InferenceCore_real_tb;
     localparam string DIR = "real_network/";
     localparam int NUM_STEPS = 15;
@@ -74,7 +74,11 @@ module InferenceCore_real_tb;
         longint cycles, step_start;
         int next_step, fd;
         fd = $fopen({DIR, "check.hex"}, "r");
-        if (fd == 0) $fatal(1, "sim/real_network missing: run software/golden/gen_real_tests.py first");
+        if (fd == 0) begin
+            // Generated data is gitignored; a fresh clone has none, so skip rather than fail
+            $display("SKIP: run gen_real_tests.py first");
+            $finish;
+        end
         $fclose(fd);
         $readmemh({DIR, "check.hex"}, check);
         $readmemh({DIR, "mem.hex"}, mig.mem);

@@ -1,2 +1,9 @@
 # Simulation outputs from scripts/run_tb.sh
 /sim/
+# Vivado projects, checkpoints, reports and logs from hardware/board scripts
+/board/build/
+/board/reports/
+/board/.Xil/
+/board/*.jou
+/board/*.log
+*.dcp
