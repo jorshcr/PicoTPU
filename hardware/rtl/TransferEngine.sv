@@ -9,6 +9,14 @@ module TransferEngine (
     // LayerController read descriptor: hold stable through acknowledgment.
     input  logic [26:0] base_byte,  // 16-byte aligned DDR byte address
     input  logic [27:0] byte_count, // Positive, in range; weights in 8-byte words, up to 72 KiB
+    // Input batch: byte_count per channel-row, distance between channel planes.
+    // Zero extra rows is the original single-row transfer.
+    input logic [10:0] extra_rows,
+    input logic [26:0] plane_stride_bytes,
+
+    // Separate aligned DDR address of eight little-endian INT32 biases.
+    // Keep it stable with the weight descriptor until weight_load_done.
+    input logic [26:0] bias_base_byte,
 
     // LayerController requests and completion
     input  logic load_weight, load_input, write_tile,
@@ -35,15 +43,20 @@ module TransferEngine (
     output logic [13:0] weight_wr_addr,
     output logic [63:0] weight_wr_data,
 
+    // One signed INT32 bias per filter, written on engine_clk.
+    output logic bias_wr_en,
+    output logic [2:0] bias_addr,
+    output logic signed [31:0] bias_data,
+
     // Input row writer (engine_clk)
     input  logic row_ready, tile_inputs_ready,
     output logic row_valid, row_last,
     output logic [4:0] row_bytes,
     output logic [127:0] row_data
 );
-    typedef enum logic [2:0] {
+    typedef enum logic [3:0] {
         IDLE, LOAD_WEIGHT, LOAD_INPUT, WRITE_TILE,
-        ACK_WEIGHT, ACK_INPUT, ACK_WRITE
+        ACK_WEIGHT, ACK_INPUT, ACK_WRITE, START_BIAS, LOAD_BIAS
     } state_t;
     state_t state;
 
@@ -59,10 +72,13 @@ module TransferEngine (
         end
     end
 
-    wire read_start = !rst && state == IDLE && (|req_sync[2:1]);
+    wire bias_start = state == START_BIAS;
+    wire read_start = !rst && (bias_start || (state == IDLE && (|req_sync[2:1])));
     wire read_done;
     MIG_read reader (
-        .ui_clk(clk), .start(read_start), .is_weight(req_sync[2]),
+        .ui_clk(clk), .start(read_start), .is_weight(req_sync[2] && !bias_start), .is_bias(bias_start),
+        .base_byte(bias_start ? bias_base_byte : base_byte),
+        .byte_count(bias_start ? 28'd32 : byte_count),
         .done(read_done), .*
     );
 
@@ -85,7 +101,9 @@ module TransferEngine (
                     else if (req_sync[1]) state <= LOAD_INPUT;
                     else if (req_sync[0]) state <= WRITE_TILE;
                 end
-                LOAD_WEIGHT: begin
+                LOAD_WEIGHT: if (read_done) state <= START_BIAS;
+                START_BIAS: state <= LOAD_BIAS;
+                LOAD_BIAS: begin
                     // data path
                     if (read_done) weight_load_done <= 1;
 
