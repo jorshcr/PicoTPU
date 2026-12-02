@@ -59,9 +59,9 @@ def align(addr):
     return -(-addr // ALIGN) * ALIGN
 
 
-def plan_steps(net):
+def plan_steps(net, size=SIZE):
     """Shapes per step: list of (step dict, H, W, Cin, Cout) at the step's input."""
-    h = w = SIZE
+    h = w = size
     c = 3
     rows = []
     for step in net:
@@ -76,19 +76,26 @@ def plan_steps(net):
     return rows
 
 
-def memory_map(net):
+def out_shape(step, h, w):
+    """Output H, W of a step whose input is H x W."""
+    if step['type'] == 'pool' and step['stride'] == 2:
+        return h // 2, w // 2
+    return h, w
+
+
+def memory_map(net, size=SIZE):
     """Region bases and sizes in words, plus each conv's weight and bias word count."""
-    rows = plan_steps(net)
-    largest = fmap_words(SIZE, SIZE, 3)
+    rows = plan_steps(net, size)
+    largest = fmap_words(size, size, 3)
     for step, h, w, cin, cout in rows:
-        oh, ow = (h // 2, w // 2) if step['type'] == 'pool' and step['stride'] == 2 else (h, w)
+        oh, ow = out_shape(step, h, w)
         largest = max(largest, fmap_words(oh, ow, cout))
     convs = [s for s in net if s['type'] == 'conv']
     w_words = [-(-s['w'].shape[0] // 8) * s['w'][0].size for s in convs]
     b_words = [-(-s['w'].shape[0] // 8) * 4 for s in convs]
     last = rows[-1]
     sizes = [('FRAME', 640 * 480 * 2 // 8), ('FMAP_A', largest), ('FMAP_B', largest),
-             ('OUTPUT', fmap_words(last[1], last[2], last[4])),
+             ('OUTPUT', fmap_words(*out_shape(last[0], last[1], last[2]), last[4])),
              ('BIAS', sum(b_words)), ('WEIGHTS', sum(w_words))]
     regions, cursor = {}, 0
     for name, words in sizes:
@@ -97,16 +104,16 @@ def memory_map(net):
     return regions, w_words, b_words
 
 
-def build(net, final_frac):
+def build(net, final_frac, size=SIZE):
     """Layer table rows and the model DDR words (from BIAS base to the end of WEIGHTS)."""
-    regions, w_words, b_words = memory_map(net)
+    regions, w_words, b_words = memory_map(net, size)
     model_base = regions['BIAS']['base']
     end = regions['WEIGHTS']['base'] + regions['WEIGHTS']['words']
     words = np.zeros(end - model_base, dtype=np.uint64)
     w_at, b_at = regions['WEIGHTS']['base'], regions['BIAS']['base']
     buf = ['FMAP_A', 'FMAP_B']
     table, conv_i = [], 0
-    rows = plan_steps(net)
+    rows = plan_steps(net, size)
     for i, (step, h, w, cin, cout) in enumerate(rows):
         src = regions[buf[i % 2]]['base']
         dst = regions['OUTPUT']['base'] if i == len(rows) - 1 else regions[buf[(i + 1) % 2]]['base']
@@ -124,11 +131,12 @@ def build(net, final_frac):
         else:
             row.update(type=1, pool_stride=step['stride'])
         table.append(row)
-    layout = {'size': SIZE, 'word_bytes': 8, 'region_alignment_words': ALIGN, 'regions': regions,
+    oh, ow = out_shape(rows[-1][0], rows[-1][1], rows[-1][2])
+    layout = {'size': size, 'word_bytes': 8, 'region_alignment_words': ALIGN, 'regions': regions,
               'model_bin': {'file': 'model_256.bin', 'base_word': model_base, 'words': len(words)},
-              'output': {'H': 8, 'W': 8, 'C': 425, 'fractional_bits': final_frac,
+              'output': {'H': oh, 'W': ow, 'C': rows[-1][4], 'fractional_bits': final_frac,
                          'base': regions['OUTPUT']['base']},
-              'input': {'H': SIZE, 'W': SIZE, 'C': 3, 'fractional_bits': 6,
+              'input': {'H': size, 'W': size, 'C': 3, 'fractional_bits': 6,
                         'base': regions['FMAP_A']['base']},
               'mem_fields_msb_first': FIELDS, 'steps': table}
     return layout, words
