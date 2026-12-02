@@ -30,7 +30,7 @@ Build a bit-exact quantized software reference, then match the first convolution
 This note records the side-chat design direction; no model quantization or hardware implementation has been completed by that discussion.
 
 ## Deferred timing evaluation (2026-11-14)
-- User concern: expressions such as `k_latched - 1` and `drain_cycles - 1` in `hardware/rtl/SystolicController.sv` may add unnecessary combinational delay to comparisons/control paths and affect timing closure.
+- User concern: expressions such as `k_latched - 1` and `drain_cycles - 1` in the former `SystolicController.sv` (now `hardware/rtl/TileController.sv`) may add unnecessary combinational delay to comparisons/control paths and affect timing closure. TileController now compares `rd_addr != k_latched` and `drain_count == 1` instead; the concern still applies to its comparison and decrement paths.
 - This is an unverified concern, not a measured timing failure. Evaluate the actual synthesized logic and implementation timing reports later.
 - Leave the RTL unchanged for now. Do not optimize these expressions proactively; assess their actual timing impact before deciding on changes.
 
@@ -38,7 +38,7 @@ This note records the side-chat design direction; no model quantization or hardw
 
 Selected one DSP48E1 per MAC for the 64-MAC array. The main `hardware/rtl/MAC.sv` now uses `(* use_dsp = "yes" *)`, the direct signed expression `acc <= acc + inA * inB`, and synchronous accumulator reset. Operand-forwarding registers retain asynchronous reset and pause on clear. Reset must span a rising clock edge to clear the accumulator. No extra compute pipeline stage was added.
 
-Vivado 2024.1 out-of-context synthesis of `ConvEngineTop`, targeting `xc7a100tcsg324-1`. Counts below cover the whole engine, including both buffers and output registers. Timing was reported after synthesis with a 10 ns clock (100 MHz), not after placement/routing; the clock constraint was applied after `synth_design` in these comparison scripts.
+Vivado 2024.1 out-of-context synthesis of `ConvEngineTop`, targeting `xc7a100tcsg324-1`. Counts below are a historical snapshot of `ConvEngineTop` as it was then; its port list and contents have changed since, so they do not describe the current module. Timing was reported after synthesis with a 10 ns clock (100 MHz), not after placement/routing; the clock constraint was applied after `synth_design` in these comparison scripts.
 
 | MAC mapping | LUTs | Flip-flops | DSP48E1 | BRAM36 | Estimated worst setup slack |
 |---|---:|---:|---:|---:|---:|
@@ -51,13 +51,7 @@ The selected mapping improved estimated setup slack by **1.525 ns versus the ori
 
 The fused and hybrid variants each passed all 10 integrated engine tile tests, including signed boundary data and consecutive tiles without external reset. This is functional RTL simulation, not exhaustive equivalence or post-route verification.
 
-Preserved experiment scripts, source variants, checkpoints, and reports:
-- Original: [utilization](hardware/synth_resource_check/utilization.rpt), [timing](hardware/synth_resource_check/timing_synthesis.rpt).
-- Two-DSP: [utilization](hardware/synth_dsp_variant/utilization.rpt), [timing](hardware/synth_dsp_variant/timing_synthesis.rpt), [MAC](hardware/synth_dsp_variant/MAC.sv).
-- Selected fused DSP: [utilization](hardware/synth_dsp_fused/utilization.rpt), [timing](hardware/synth_dsp_fused/timing_synthesis.rpt), [MAC](hardware/synth_dsp_fused/MAC.sv).
-- DSP plus fabric: [utilization](hardware/synth_dsp_lut/utilization.rpt), [timing](hardware/synth_dsp_lut/timing_synthesis.rpt), [MAC](hardware/synth_dsp_lut/MAC.sv).
-
-Reports are historical snapshots. Scripts reference shared source files, so rerunning them after subsequent RTL changes can produce different results.
+The experiment folders (`synth_resource_check/`, `synth_dsp_variant/`, `synth_dsp_fused/`, `synth_dsp_lut/`) with their scripts, MAC variants, checkpoints and reports were never committed to this repository, so the table above is the only record. The selected fused-DSP MAC is `hardware/rtl/MAC.sv`. The only synthesis script in the repo is `hardware/synth_postprocessing/` (PostProcessor alone).
 
 ## System architecture target
 
