@@ -231,12 +231,40 @@ module ConvEngineTop_tb;
         $display("PASS case %0d: all 64 outputs and handshake checked", id);
     endtask
 
+    // A bad tile config must be refused: config_error pulses for one clock, the engine
+    // never starts, and it stays ready for the next tile.
+    task automatic check_rejected(input int k, rows, cols);
+        @(negedge clk);
+        k_words=k; active_rows=rows; active_cols=cols; start=1;
+        @(negedge clk);
+        start=0;
+        if (config_error !== 1'b1)
+            $fatal(1, "K=%0d rows=%0d cols=%0d: config_error did not pulse", k, rows, cols);
+        if (start_ready !== 1'b1 || busy !== 1'b0 || buffer_rd_en !== 1'b0)
+            $fatal(1, "K=%0d rows=%0d cols=%0d: engine started or left ready", k, rows, cols);
+        repeat (3) begin
+            @(negedge clk);
+            if (config_error !== 1'b0 || start_ready !== 1'b1 || out_valid !== 1'b0)
+                $fatal(1, "K=%0d rows=%0d cols=%0d: did not stay idle", k, rows, cols);
+        end
+        $display("PASS rejected K=%0d rows=%0d cols=%0d", k, rows, cols);
+    endtask
+
     initial begin
         repeat (2) @(negedge clk);
         rst=0;
         for (int id=1; id<=10; id++) run_case(id,0);
         for (int id=1; id<=10; id++) run_case(id,1);
         $display("PASS: all 20 postprocessed tiles, no external reset between tiles");
+        check_rejected(0, 8, 8);
+        check_rejected(9217, 8, 8);
+        check_rejected(16, 0, 8);
+        check_rejected(16, 9, 8);
+        check_rejected(16, 8, 0);
+        check_rejected(16, 8, 9);
+        // Still accepts and computes a valid tile after the rejections
+        run_case(9, 1);
+        $display("PASS: config_error rejects K=0, K=9217, rows/cols 0 and 9; engine stays ready");
         $finish;
     end
 

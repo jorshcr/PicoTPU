@@ -67,3 +67,26 @@ Array rows represent output pixel positions and columns represent output channel
 
 The initial design runs operations sequentially for simple RTL. Buffer layouts, PC transport, and detailed state machines remain implementation choices.
 
+
+## DDR data layout
+
+Copied from `software/golden/int_ref.py`, which is the source of truth.
+
+- Memory is addressed in 8-byte words. Byte 0 of a word is bits [7:0].
+- Feature map with H rows, W columns, C channels, XB = ceil(W / 8):
+  word(y, xb, c) = base + (y * XB + xb) * C + c.
+  Lane l (bits [8l+7:8l]) holds pixel x = 8 * xb + l. Lanes with x >= W are zero.
+- Weights for filter group g (filters 8g..8g+7), K_WORDS = KS * KS * Cin:
+  word = w_base + g * K_WORDS + k, with k = (ky * KS + kx) * Cin + c.
+  Lane f holds filter 8g + f. Filters past Cout are zero.
+- Biases: 8 int32 per group in 4 words at b_base + 4g + i.
+  Filter 8g + 2i is in bits [31:0], filter 8g + 2i + 1 in bits [63:32].
+  Filters past Cout have bias 0.
+- One 128-bit MIG word n holds 8-byte word 2n in bits [63:0] and word 2n + 1 in
+  bits [127:64].
+
+## Convolution layer path (DDR to DDR)
+
+`ConvLayerTop` runs one layer: `LayerController` (controller B) loops over filter group, output row and x-block; `TransferEngine` performs the DDR ops through `WeightBiasLoader` (weights, biases, shift), `InputTileLoader` with `Im2colWordBuilder` (im2col input tile through three 1024 x 64 stage RAMs) and the output tile write; `ReadRouter` tags each read in flight (at most 15) with its destination. All DDR clients use the 8-byte-word memory port (`m_req_*`, `m_rsp_*`; reads return in order, responses have no backpressure). `MemPort64ToMig` adapts that port to the 7-series MIG user interface, one MIG command per 8-byte access.
+
+Verification: `software/golden/gen_layer_tests.py` writes the fixtures in `hardware/testbench/data/conv_layer/`; `ConvLayer_tb` runs them through `ConvLayerTop`, `MemPort64ToMig` and the `MigUiModel` simulation model (random stalls and read latency) and compares the output region word by word.

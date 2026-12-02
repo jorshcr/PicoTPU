@@ -7,6 +7,8 @@
 #
 # Simulations run from hardware/sim, because testbenches read fixtures via
 # ../testbench/data/... and the plot scripts read their CSV outputs from there.
+# Testbench support files (testbench/*.sv not ending in _tb.sv, e.g. MigUiModel.sv) are
+# compiled with every testbench.
 # A testbench passes when it builds, exits 0, and prints a line starting PASS.
 set -u
 
@@ -24,6 +26,11 @@ else
     done
 fi
 
+support=()
+for f in "$hw_dir"/testbench/*.sv; do
+    case "$f" in *_tb.sv) ;; *) support+=("$f") ;; esac
+done
+
 failed=0
 for name in "${names[@]}"; do
     tb="$hw_dir/testbench/${name}_tb.sv"
@@ -34,7 +41,7 @@ for name in "${names[@]}"; do
     fi
     if ! verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style \
             --top-module "${name}_tb" -Mdir "$obj" \
-            "$hw_dir"/rtl/*.sv "$tb" > "$log.build" 2>&1; then
+            "$hw_dir"/rtl/*.sv "${support[@]}" "$tb" > "$log.build" 2>&1; then
         echo "FAIL $name: build failed (see $log.build)"
         grep -m5 '%Error' "$log.build"
         failed=1; continue

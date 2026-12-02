@@ -1,0 +1,9 @@
+rgb_first
+odd_dims
+pointwise
+single_px
+exact_block
+deep
+max_k
+final_1x1
+full_cout
