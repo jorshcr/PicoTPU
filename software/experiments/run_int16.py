@@ -1,4 +1,4 @@
-"""Simulate the exported INT8 weights and activation rounding on a CPU image.
+"""Simulate the exported INT16 weights and activation rounding on a CPU image.
 
 Uses FP32 convolution arithmetic and host decoding, not native integer inference.
 """
@@ -8,17 +8,17 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from quantize_int8 import DEST, SOURCE, build_stages, dequantize, forward, detect, net_from_parts
+from .quantize_int16 import DEST, SOURCE, build_stages, dequantize, forward, detect, net_from_parts
 
 
 def load_export(size):
     manifest=json.loads((DEST/'manifest.json').read_text())
     formats=manifest['sizes'][str(size)]
-    weights=np.fromfile(DEST/'weights.int8.bin',dtype='i1')
+    weights=np.fromfile(DEST/'weights.int16.bin',dtype='<i2')
     biases=np.fromfile(DEST/f'biases-{size}.int64.bin',dtype='<i8')
     layers=[]
     for spec,fmt in zip(manifest['layers'],formats['layers']):
-        start=spec['offset_bytes']; count=spec['bytes']
+        start=spec['offset_bytes']//2; count=spec['bytes']//2
         w=weights[start:start+count].reshape(spec['shape'])
         start=fmt['bias_offset_bytes']//8
         b=biases[start:start+fmt['bias_count']]
@@ -35,7 +35,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image',type=Path)
     parser.add_argument('--size',type=int,choices=[416,256],default=416)
-    parser.add_argument('--output',type=Path,default=Path('outputs/int8-detections.jpg'))
+    parser.add_argument('--output',type=Path,default=Path('outputs/int16-detections.jpg'))
     args=parser.parse_args()
     image=cv2.imread(str(args.image))
     if image is None: parser.error(f'Cannot read {args.image}')
@@ -51,7 +51,7 @@ def main():
         print(label)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     assert cv2.imwrite(str(args.output),image)
-    print(f"INT8 precision simulation, FP32 arithmetic. Clipped activations: {sum(x['clipped'] for x in clipping)}")
+    print(f"INT16 precision simulation, FP32 arithmetic. Clipped activations: {sum(x['clipped'] for x in clipping)}")
     print(f'Saved {args.output.resolve()}')
 
 

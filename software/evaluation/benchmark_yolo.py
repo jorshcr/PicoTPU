@@ -13,9 +13,9 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from run_yolo import load_model
+from .run_yolo import load_model
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'outputs' / 'benchmark100'
 DATA = ROOT / 'models/coco128-samples/coco128'
 VAL2017 = '--val2017' in sys.argv

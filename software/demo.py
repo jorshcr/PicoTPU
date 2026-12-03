@@ -1,6 +1,6 @@
 """PC app for the PicoTPU_Top demo: upload the model, wait for capture and run, show detections.
 
-The board side is hardware/rtl/system_controller.sv behind peripherals.sv. The board's center
+The board side is the selected array RTL system_controller.sv behind peripherals.sv. The board's center
 button (BTNC) captures a frame and, pressed again, runs the network; the PC uploads the model,
 polls STATUS (fpga_link.decode_status), reads the results and sends START to release DDR.
   demo.py --port PORT upload [--model FILE] [--fast]
@@ -11,7 +11,7 @@ polls STATUS (fpga_link.decode_status), reads the results and sends START to rel
       Waits for the two BTNC presses (capture, then run), polls STATUS until export_active,
       reads the raw size x size RGB565 frame and the planar output (13 x 13 x 425 at 416),
       sends START, dequantizes with format-<size>.json's last output_fractional_bits, decodes
-      with quantize_int8.py's region decoder and NMS, draws the boxes with COCO labels on the
+      with the shared YOLO region decoder and NMS, draws the boxes with COCO labels on the
       frame. Saves DIR/frame.npy, DIR/output.npy, DIR/frame.png and DIR/detections.png;
       --check also runs the offline check.
   demo.py offline [--out DIR]
@@ -31,9 +31,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import fpga_link as fl
+from host import fpga_link as fl
+from host.yolo_decode import decoder, detect
 
-sys.path.insert(0, str(fl.SOFTWARE))
 int_ref, planar = fl.int_ref, fl.planar
 
 MODEL_DIR = fl.SOFTWARE / 'models/tiny-yolov2-int8'
@@ -83,9 +83,8 @@ def capture_and_run(link, prompt=print):
 
 
 def detections(logits, image, frac):
-    """int8 [G, G, 425] logits -> quantize_int8.py detections (region decoder + NMS) with
+    """int8 [G, G, 425] logits -> YOLO detections (region decoder + NMS) with
     boxes in the pixels of image."""
-    from quantize_int8 import decoder, detect
     decode = decoder(32 * logits.shape[0])
     blob = (logits.astype(np.float32) * 2.0 ** -frac).transpose(2, 0, 1)[None]
     decode.setInput(np.ascontiguousarray(blob))

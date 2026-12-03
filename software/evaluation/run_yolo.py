@@ -9,7 +9,7 @@ import re
 
 
 def load_model(size, confidence=0.25):
-    folder = Path(__file__).resolve().parent / "models" / "tiny-yolov2"
+    folder = Path(__file__).resolve().parents[1] / "models" / "tiny-yolov2"
     # OpenCV honors the region-layer threshold before DetectionModel filtering.
     config = re.sub(r"(?m)^thresh\s*=.*$", f"thresh={confidence}",
                     (folder / "yolov2-tiny.cfg").read_text())
@@ -33,7 +33,7 @@ def main():
     image = cv2.imread(str(args.image))
     if image is None:
         parser.error(f"Cannot read image: {args.image}")
-    folder = Path(__file__).resolve().parent / "models" / "tiny-yolov2"
+    folder = Path(__file__).resolve().parents[1] / "models" / "tiny-yolov2"
     labels = (folder / "coco.names").read_text().splitlines()
     model = load_model(args.size, args.confidence)
     start = perf_counter()

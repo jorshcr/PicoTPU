@@ -13,10 +13,10 @@ import sys
 
 import cv2
 import numpy as np
-from run_yolo import load_model
-from benchmark_yolo import match
+from ..evaluation.run_yolo import load_model
+from ..evaluation.benchmark_yolo import match
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT/'models/tiny-yolov2'
 DEST = ROOT/'models/tiny-yolov2-int16'
 REPORT = ROOT/'outputs/int16-validation'

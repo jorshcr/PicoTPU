@@ -8,7 +8,7 @@ import time
 import urllib.request
 import zipfile
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / 'models/coco-val2017-fixed100'
 DEST.mkdir(exist_ok=True)
 with zipfile.ZipFile(ROOT/'models/annotations_trainval2017.zip') as z:

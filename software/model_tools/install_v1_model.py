@@ -18,7 +18,7 @@ FORMATS = {
     416: 'de4854b96f5506fe72c00a5d2d3521aee5ef96aa587af5ed6d5a5afc20f47fe9',
 }
 BIASES = '5ca7336a2676ce5acf7b978b89869b03f1c45d5b34004f485dc1ab8d2b4083f7'
-TARGET = Path(__file__).resolve().parent / 'models/tiny-yolov2-int8'
+TARGET = Path(__file__).resolve().parents[1] / 'models/tiny-yolov2-int8'
 
 
 def main():
