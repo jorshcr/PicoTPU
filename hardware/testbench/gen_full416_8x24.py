@@ -1,4 +1,5 @@
 """Generate a packed 8x24 DDR image and a bit-exact reference for all 15 steps."""
+import os
 from pathlib import Path
 import sys
 
@@ -7,6 +8,7 @@ import cv2
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "software/golden"))
+os.environ["PICOTPU_ARRAY"] = "8x24"
 import int_ref
 from planar import pack_filter_group_data, pack_planar, table_row
 
@@ -21,7 +23,9 @@ def write_beats(stream, address, data):
 
 def generate(root, size):
     net = int_ref.load_quantized(root / "software/models/tiny-yolov2-int8", 416)
-    image = sorted((root / "software/models/coco-val2017-fixed100/images").glob("*.jpg"))[0]
+    image = root / "software/models/coco-val2017-fixed100/images/000000005529.jpg"
+    if not image.is_file():
+        raise FileNotFoundError(f"Place the fixed COCO val2017 fixture at {image}")
     activation = int_ref.preprocess(cv2.imread(str(image)), size)
     # Use the same disjoint test regions as the saved 8x8 experiment.
     src, dst = 0x1000000, 0x1400000

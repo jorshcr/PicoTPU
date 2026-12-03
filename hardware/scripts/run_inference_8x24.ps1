@@ -17,7 +17,7 @@ try {
         'Window_Row_Loader','Spatial_Window_Generator','Line_Buffer','PoolEngine',
         'PoolWordMax','MemPort64ToMig'
     )
-    $rtl = $modules | ForEach-Object { Join-Path "$root\hardware\rtl" "$_.sv" }
+    $rtl = $modules | ForEach-Object { Join-Path "$root\hardware\8x24_array\rtl" "$_.sv" }
     & "$VivadoBin\xvlog.bat" -sv $rtl "$root\hardware\testbench\Full416_8x24.sv"
     if ($LASTEXITCODE) { throw 'RTL compilation failed' }
     & "$VivadoBin\xvlog.bat" "$VivadoBin\..\data\verilog\src\glbl.v"

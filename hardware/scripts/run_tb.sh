@@ -7,7 +7,7 @@
 #
 # Simulations run from hardware/sim, because testbenches read fixtures via
 # ../testbench/data/... and the plot scripts read their CSV outputs from there.
-# Every testbench is compiled with hardware/rtl/*.sv except the board-only files that
+# Every testbench is compiled with hardware/8x8_array/rtl/*.sv except the board-only files that
 # instantiate Vivado IP and primitives (PicoTPU_Top.sv, peripherals.sv: MIG, clk_wiz, ODDR,
 # xpm_cdc), the testbench support files (testbench/*.sv not ending in _tb.sv, e.g.
 # MigUiModel.sv) and hardware/sim_models/*.sv (simulation-only stand-ins for Vivado macros:
@@ -39,7 +39,7 @@ for f in "$hw_dir"/sim_models/*.sv; do
     support+=("$f")
 done
 rtl=()
-for f in "$hw_dir"/rtl/*.sv; do
+for f in "$hw_dir"/8x8_array/rtl/*.sv; do
     case "$(basename "$f")" in PicoTPU_Top.sv|peripherals.sv) ;; *) rtl+=("$f") ;; esac
 done
 

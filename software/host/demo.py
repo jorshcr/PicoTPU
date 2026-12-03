@@ -43,7 +43,7 @@ PRESS_TIMEOUT_S = 600.0
 
 def model_path(size):
     """Default model image for an input size."""
-    return MODEL_DIR / f'model_planar_{size}.bin'
+    return planar.model_path(size)
 
 
 def output_fractional_bits(size):
@@ -276,7 +276,7 @@ def main():
     p.add_argument('--size', type=int, choices=planar.SIZES, default=416, help='--loopback-sim only')
     sub = p.add_subparsers(dest='cmd', required=True)
     u = sub.add_parser('upload')
-    u.add_argument('--model', help='model image (default model_planar_<size>.bin)')
+    u.add_argument('--model', help='model image (default path depends on PICOTPU_ARRAY)')
     u.add_argument('--fast', action='store_true', help='skip the read-back verification')
     r = sub.add_parser('run')
     r.add_argument('--check', action='store_true', help='also compare with int_ref (offline)')

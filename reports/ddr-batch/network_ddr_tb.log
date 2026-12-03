@@ -1,0 +1,51 @@
+#-----------------------------------------------------------
+# xsim v2024.1 (64-bit)
+# SW Build 5076996 on Wed May 22 18:37:14 MDT 2024
+# IP Build 5075265 on Wed May 22 21:45:21 MDT 2024
+# SharedData Build 5076995 on Wed May 22 18:29:18 MDT 2024
+# Start of session at: Wed Dec  2 02:12:44 2026
+# Process ID: 29920
+# Current directory: C:/Users/joshr/AppData/Local/Temp/batch-net-f45349bb-4c78-4175-8022-6a5c0fb8f7c4
+# Command line: xsim.exe -mode tcl -source {xsim.dir/network_ddr_tb/xsim_script.tcl}
+# Log file: C:/Users/joshr/AppData/Local/Temp/batch-net-f45349bb-4c78-4175-8022-6a5c0fb8f7c4/xsim.log
+# Journal file: C:/Users/joshr/AppData/Local/Temp/batch-net-f45349bb-4c78-4175-8022-6a5c0fb8f7c4\xsim.jou
+# Running On        :tsjoshlaptop
+# Platform          :Windows Server 2016 or Windows 10
+# Operating System  :26300
+# Processor Detail  :AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+# CPU Frequency     :3793 MHz
+# CPU Physical cores:8
+# CPU Logical cores :16
+# Host memory       :16438 MB
+# Swap memory       :17590 MB
+# Total Virtual     :34028 MB
+# Available Virtual :2123 MB
+#-----------------------------------------------------------
+source xsim.dir/network_ddr_tb/xsim_script.tcl
+# xsim {network_ddr_tb} -testplusarg ROUGH -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+NET layer=1 clocks=4130676 weight=229 input=332562 output=1591420 rows=2496 tiles=43264
+DEADLINE layer=1 max_refill=263 single_tile_feed=27 row_feed=1404
+NET layer=2 clocks=4982958 weight=1073 input=547220 output=800488 rows=13312 tiles=21632
+DEADLINE layer=2 max_refill=593 single_tile_feed=144 row_feed=3744
+NET layer=3 clocks=4346150 weight=3546 input=566439 output=401572 rows=26624 tiles=10816
+DEADLINE layer=3 max_refill=655 single_tile_feed=288 row_feed=3744
+NET layer=4 clocks=4387828 weight=12906 input=682245 output=201604 rows=53248 tiles=5824
+DEADLINE layer=4 max_refill=806 single_tile_feed=576 row_feed=4032
+NET layer=5 clocks=4692217 weight=49156 input=626886 output=107438 rows=106496 tiles=3328
+DEADLINE layer=5 max_refill=751 single_tile_feed=1152 row_feed=4608
+NET layer=6 clocks=4752970 weight=191232 input=605874 output=84567 rows=212992 tiles=1664
+DEADLINE layer=6 max_refill=730 single_tile_feed=2304 row_feed=4608
+NET layer=7 clocks=18648154 weight=753572 input=2343426 output=140851 rows=851968 tiles=3328
+DEADLINE layer=7 max_refill=1414 single_tile_feed=4608 row_feed=9216
+NET layer=8 clocks=18491684 weight=749454 input=2299425 output=69940 rows=851968 tiles=1664
+DEADLINE layer=8 max_refill=2778 single_tile_feed=9216 row_feed=18432
+NET layer=9 clocks=1836539 weight=39127 input=989129 output=58026 rows=359424 tiles=1404
+DEADLINE layer=9 max_refill=1414 single_tile_feed=512 row_feed=1024
+PASS whole network reads=3829284 writes=403754 refreshes=85059
+$finish called at time : 662692630 ns : File "C:/Users/joshr/OneDrive/Documents/ChatGPT/EE354 Final Project/reports/ddr-batch/network_ddr_tb.sv" Line 150
+run: Time (s): cpu = 00:00:00 ; elapsed = 00:05:30 . Memory (MB): peak = 224.520 ; gain = 0.000
+exit
+INFO: xsimkernel Simulation Memory Usage: 13640 KB (Peak: 13640 KB), Simulation CPU Usage: 322781 ms
+INFO: [Common 17-206] Exiting xsim at Wed Dec  2 02:18:16 2026...
