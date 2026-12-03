@@ -55,7 +55,7 @@ The 8×24 engine used **84% of available DSPs** and **83% of BRAM tiles**. The f
 
 ## How to Run Project
 
-1. Connect the OV7670 camera to the Nexys A7-100T using the board pin constraints. Connect the board’s USB UART to the PC and program the [8×8 bitstream](hardware/PicoTPU_Top.bit). See the [pin constraints](hardware/board/PicoTPU_Top.xdc).
+1. Connect the OV7670 camera to the Nexys A7-100T using the board pin constraints. Connect the board’s USB UART to the PC and program the [8×8 bitstream](hardware/8x8_array/PicoTPU_Top.bit). See the [pin constraints](hardware/board/PicoTPU_Top.xdc).
 2. Install the dependencies in `software/requirements.txt`, prepare the INT8 weights with `software/quantize_int8.py`, then export and upload the FPGA model.
 3. Press **BTNC** once to capture, then again to run inference. Read the saved frame and detections with the host utility.
 

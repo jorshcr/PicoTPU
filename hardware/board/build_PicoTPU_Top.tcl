@@ -78,5 +78,6 @@ foreach clk [get_clocks] {
 }
 close $out
 
-file copy -force $build/PicoTPU_Top/PicoTPU_Top.runs/impl_1/PicoTPU_Top.bit $build/PicoTPU_Top.bit
-puts "build_PicoTPU_Top.tcl: bitstream $build/PicoTPU_Top.bit"
+set bitstream [file join [file dirname $rtl_dir] PicoTPU_Top.bit]
+file copy -force [file join $build PicoTPU_Top PicoTPU_Top.runs impl_1 PicoTPU_Top.bit] $bitstream
+puts "build_PicoTPU_Top.tcl: bitstream $bitstream"
