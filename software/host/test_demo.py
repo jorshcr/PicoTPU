@@ -24,7 +24,7 @@ def model_file(size):
     """The exported model image, generated if missing."""
     path = demo.model_path(size)
     if not path.exists():
-        demo.planar.export(size)
+        demo.planar.export(size, out=path)
     return path
 
 

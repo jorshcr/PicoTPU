@@ -4,7 +4,7 @@ The board side is the selected array RTL system_controller.sv behind peripherals
 button (BTNC) captures a frame and, pressed again, runs the network; the PC uploads the model,
 polls STATUS (fpga_link.decode_status), reads the results and sends START to release DDR.
   demo.py --port PORT upload [--model FILE] [--fast]
-      Model image from software/golden/planar.py (model_planar_<size>.bin, size from STATUS)
+      Model image from software/golden/planar.py (variant from PICOTPU_ARRAY, size from STATUS)
       to its DDR addresses, every block read back and checked unless --fast, then START
       (model_commit).
   demo.py --port PORT run [--check] [--out DIR] [--no-show]
@@ -13,7 +13,8 @@ polls STATUS (fpga_link.decode_status), reads the results and sends START to rel
       sends START, dequantizes with format-<size>.json's last output_fractional_bits, decodes
       with the shared YOLO region decoder and NMS, draws the boxes with COCO labels on the
       frame. Saves DIR/frame.npy, DIR/output.npy, DIR/frame.png and DIR/detections.png;
-      --check also runs the offline check.
+      The live viewer updates on each capture. Press Q or Esc to quit.
+      --no-show processes one capture. --check also runs the offline check.
   demo.py offline [--out DIR]
       int_ref on DIR/frame.npy (planar.camera_prep, the board's input) compared byte for byte
       with DIR/output.npy: prints MATCH or the first mismatching index.
@@ -57,7 +58,7 @@ def upload(link, path=None, verify=True, baud=fl.DEFAULT_BAUD):
     return fl.upload_model(link, path or model_path(size), verify=verify, baud=baud)
 
 
-def capture_and_run(link, prompt=print):
+def capture_and_run(link, prompt=print, on_poll=None):
     """Wait for the capture press and the run press, then for the results. Returns the run
     time in seconds measured from the PC (run press seen to export_active, within one STATUS
     poll). Raises LinkError when the capture or the network fails."""
@@ -68,14 +69,14 @@ def capture_and_run(link, prompt=print):
         raise fl.LinkError('the board is holding earlier results: read them or send START first')
     if s['frame_armed']:
         prompt('press BTNC on the board to capture a frame')
-        fl.wait_status(link, lambda s: not s['frame_armed'], PRESS_TIMEOUT_S)
-        byte, s = fl.wait_status(link, lambda s: s['infer_armed'] or s['frame_armed'], 5.0)
+        fl.wait_status(link, lambda s: not s['frame_armed'], PRESS_TIMEOUT_S, on_poll=on_poll)
+        byte, s = fl.wait_status(link, lambda s: s['infer_armed'] or s['frame_armed'], 5.0, on_poll=on_poll)
         if not s['infer_armed']:
             raise fl.LinkError(f'capture failed, frame discarded: {fl.describe(byte)}')
     prompt('press BTNC again to run the network')
-    fl.wait_status(link, lambda s: not s['infer_armed'], PRESS_TIMEOUT_S)
+    fl.wait_status(link, lambda s: not s['infer_armed'], PRESS_TIMEOUT_S, on_poll=on_poll)
     t0 = time.monotonic()
-    byte, s = fl.wait_status(link, lambda s: s['export_active'] or s['frame_armed'], 30.0)
+    byte, s = fl.wait_status(link, lambda s: s['export_active'] or s['frame_armed'], 30.0, on_poll=on_poll)
     took = time.monotonic() - t0
     if not s['export_active']:
         raise fl.LinkError(f'the network reported an error (back to capture): {fl.describe(byte)}')
@@ -129,12 +130,12 @@ def compare_offline(frame, output, net=None):
                    f'(y {y}, x {x}, channel {c}): board {got.reshape(-1)[i]}, int_ref {want.reshape(-1)[i]}')
 
 
-def run(link, out_dir, check=False, show=True, net=None, prompt=print):
+def run(link, out_dir, check=False, show=True, net=None, prompt=print, on_poll=None):
     """One demo run: wait for capture and run, read back, release, decode, draw, save.
     Returns the detections."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    took = capture_and_run(link, prompt)
+    took = capture_and_run(link, prompt, on_poll)
     size = fl.decode_status(fl.status(link))['size']
     frame = fl.read_frame(link, size)
     output = fl.read_output(link, size)
@@ -156,8 +157,7 @@ def run(link, out_dir, check=False, show=True, net=None, prompt=print):
     if check:
         print(compare_offline(frame, output, net)[1])
     if show:
-        cv2.imshow('detections', picture)
-        cv2.waitKey(0)
+        cv2.imshow(WINDOW, np.hstack((image, picture)))
     return preds
 
 
@@ -265,6 +265,19 @@ def sim_frame(size, image_path=None):
     return (((x * 32 // size) << 11) | ((y * 64 // size) << 5) | ((x + y) * 16 // size)).astype(np.uint16)
 
 
+WINDOW = 'PicoTPU | camera and detections'
+
+
+class ViewerClosed(Exception):
+    pass
+
+
+def poll_viewer():
+    key = cv2.waitKey(1) & 0xff
+    if key in (ord('q'), ord('Q'), 27) or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+        raise ViewerClosed
+
+
 def main():
     """Command line front end."""
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -301,7 +314,21 @@ def main():
     if args.cmd == 'upload':
         upload(link, args.model, verify=not args.fast, baud=args.baud)
     else:
-        run(link, args.out, check=args.check, show=not args.no_show)
+        try:
+            on_poll = None
+            while True:
+                run(link, args.out, check=args.check, show=not args.no_show, on_poll=on_poll)
+                if args.no_show:
+                    break
+                on_poll = poll_viewer
+                poll_viewer()
+        except ViewerClosed:
+            pass
+        finally:
+            if not args.no_show:
+                cv2.destroyAllWindows()
+            if not args.loopback_sim:
+                link.close()
 
 
 if __name__ == '__main__':

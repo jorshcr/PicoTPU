@@ -65,6 +65,8 @@ python software/demo.py --port PORT upload
 python software/demo.py --port PORT run --check
 ```
 
+The live viewer shows the camera frame and detections side by side and updates the same window for each capture. Press Q or Esc to quit. Use `--no-show` for one capture without a window.
+
 Replace `PORT` with the board’s serial port. The last command saves `demo_out/frame.png` and `demo_out/detections.png` and compares the retrieved predictions with the integer software reference.
 
 ## Full report

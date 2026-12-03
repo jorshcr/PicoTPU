@@ -18,7 +18,7 @@ All 15 stages passed. Full inference took 66,999,701 clocks on 8×8 and 37,486,8
 | BRAM tiles / 135 | 48 | 80 |
 | LUTs / 63,400 | 7,506 | 13,660 |
 
-Sources: [8×16 simulation](2026-12-02-full416-8x16.log), [8×8 simulation](2026-12-02-full416-inference/run2.log), [8×8 implementation](inference_engine_ooc_pool_pipeline/), [8×16 implementation](inference_8x16_row_offset_20261202_143127/).
+Sources: [8×16 simulation](2026-12-02-full416-8x16.log), [8×8 simulation](2026-12-02-full416-inference/run2.log), [8×8 implementation](8x8_engine/), [8×16 implementation](8x16_engine/).
 
 ## Per-layer latency
 
