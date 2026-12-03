@@ -1,34 +1,28 @@
-# PicoTPU 8×16 inference engine
+# PicoTPU 8×24 inference engine
 
-Expanding the INT8 systolic array from eight to sixteen filters per tile, while keeping eight spatial lanes, cut simulated 416×416 Tiny YOLOv2 inference latency from **670.00 ms to 374.87 ms** on the Nexys A7-100T design. All 15 network stages matched the integer reference.
+The 8×24 array processes eight spatial positions against 24 filters per tile. All three array sizes matched the integer reference at every stage of a 416×416 Tiny YOLOv2 inference. At a simulated 100 MHz, 8×24 finished in **294.56 ms**, reducing latency by **21.4% versus 8×16** and **56.0% versus 8×8**.
 
-## Inference performance
-
-Network start to done in RTL simulation, with pretrained weights and input in simulated DDR and a 100 MHz engine clock.
-
-| Metric | 8×8 | 8×16 | Change |
+| Simulated latency | 8×8 | 8×16 | 8×24 |
 |---|---:|---:|---:|
-| Full inference latency | 670.00 ms | 374.87 ms | **1.79× speedup (44.0% less time)** |
-| Engine cycles | 66,999,701 | 37,486,852 | 29,512,849 fewer |
-| Conv7 | 179.22 ms | 92.00 ms | 1.95× speedup |
-| Conv8 | 177.73 ms | 90.87 ms | 1.96× speedup |
+| Conv7 | 179.22 ms | 92.00 ms | 63.84 ms |
+| Conv8 | 177.73 ms | 90.87 ms | 64.27 ms |
+| Full inference | 670.00 ms | 374.87 ms | 294.56 ms |
+| Engine clocks | 66,999,701 | 37,486,852 | 29,455,527 |
 
-Conv7 and Conv8 together account for **174.08 ms** of the **295.13 ms** saved per inference. Pooling stages ran slightly slower in the 8×16 simulation.
+Conv7 and Conv8 account for **54.76 ms** of the **80.31 ms** saved over 8×16. Conv1 and pooling show essentially the same latency at both widths. [All 15 layer timings and chart](reports/2026-12-02-array-scaling/README.md)
 
-## Routed utilization and timing
+## Routed resource use and timing
 
-Vivado 2024.1 out-of-context implementation of the inference engine on the XC7A100T, with a 100 MHz engine clock and an 81.25 MHz MIG user-interface clock. Resource percentages use the entire FPGA as the denominator.
+Vivado 2024.1 routed each inference engine out of context for the Nexys A7-100T, targeting a 100 MHz engine clock and an 81.25 MHz MIG user-interface clock.
 
-| Resource | 8×8 | 8×16 | Increase |
+| Metric | 8×8 | 8×16 | 8×24 |
 |---|---:|---:|---:|
-| DSPs | 73 (30.4%) | 137 (57.1%) | +64 |
-| BRAM tiles | 48 (35.6%) | 80 (59.3%) | +32 |
-| LUTs | 7,506 (11.8%) | 13,660 (21.5%) | +6,154 |
+| DSPs / 240 | 73 | 137 | 201 (83.8%) |
+| BRAM tiles / 135 | 48 | 80 | 112 (83.0%) |
+| LUTs / 63,400 | 7,506 | 13,660 | 19,352 (30.5%) |
+| Worst setup slack | +0.174 ns | +0.190 ns | +0.051 ns |
+| Worst hold slack | +0.075 ns | +0.095 ns | +0.013 ns |
 
-| Routed timing | 8×8 | 8×16 |
-|---|---:|---:|
-| Worst setup slack | +0.174 ns | +0.190 ns |
-| Worst hold slack | +0.075 ns | +0.095 ns |
-| Failing setup / hold endpoints | 0 / 0 | 0 / 0 |
+All three engines met timing. Moving from 8×16 to 8×24 cost **64 DSPs and 32 BRAM tiles**, with a smaller timing margin. [8×24 utilization](reports/2026-12-02-array-scaling/routed_util.rpt) · [8×24 timing](reports/2026-12-02-array-scaling/routed_timing.rpt)
 
-The full 8×16 simulation used `8d2d6e8`. Registering the input row offset in `8113a4a` brought 8×16 setup slack from −0.735 ns to +0.190 ns. The 32×32 regression passed in 2,125,287 cycles on both revisions. [Inference simulation runner](hardware/scripts/run_inference_8x16.ps1)
+The 8×16 full simulation preceded its row-offset timing fix; the 32×32 regression had identical latency before and after the fix. Run the [8×24 inference test](hardware/scripts/run_inference_8x24.ps1) with the default 416 input or use `-Size 32` for the quick regression.

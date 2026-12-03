@@ -1,0 +1,77 @@
+#-----------------------------------------------------------
+# xsim v2024.1 (64-bit)
+# SW Build 5076996 on Wed May 22 18:37:14 MDT 2024
+# IP Build 5075265 on Wed May 22 21:45:21 MDT 2024
+# SharedData Build 5076995 on Wed May 22 18:29:18 MDT 2024
+# Start of session at: Wed Dec  2 15:37:14 2026
+# Process ID: 10920
+# Current directory: C:/Users/joshr/AppData/Local/Temp/inference_8x24_ffc87d76-8ba5-4444-8a56-6008f791d585
+# Command line: xsim.exe -mode tcl -source {xsim.dir/inference/xsim_script.tcl}
+# Log file: C:/Users/joshr/AppData/Local/Temp/inference_8x24_ffc87d76-8ba5-4444-8a56-6008f791d585/xsim.log
+# Journal file: C:/Users/joshr/AppData/Local/Temp/inference_8x24_ffc87d76-8ba5-4444-8a56-6008f791d585\xsim.jou
+# Running On        :tsjoshlaptop
+# Platform          :Windows Server 2016 or Windows 10
+# Operating System  :26300
+# Processor Detail  :AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+# CPU Frequency     :3793 MHz
+# CPU Physical cores:8
+# CPU Logical cores :16
+# Host memory       :16438 MB
+# Swap memory       :25302 MB
+# Total Virtual     :41740 MB
+# Available Virtual :11105 MB
+#-----------------------------------------------------------
+source xsim.dir/inference/xsim_script.tcl
+# xsim {inference} -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+progress step=0 clk=1000000 tile=384,130
+progress step=0 clk=2000000 tile=384,261
+progress step=0 clk=3000000 tile=376,392
+PASS step           0 cycles     3176059
+progress step=1 clk=4000000 tile=408,415
+PASS step           1 cycles     4507306
+progress step=2 clk=5000000 tile=88,58
+progress step=2 clk=6000000 tile=72,177
+progress step=2 clk=7000000 tile=160,121
+PASS step           2 cycles     7524664
+progress step=3 clk=8000000 tile=200,207
+PASS step           3 cycles     8190298
+progress step=4 clk=9000000 tile=48,23
+progress step=4 clk=10000000 tile=96,84
+PASS step           4 cycles    10109182
+PASS step           5 cycles    10457367
+progress step=6 clk=11000000 tile=16,42
+progress step=6 clk=12000000 tile=16,9
+PASS step           6 cycles    12215350
+PASS step           7 cycles    12409932
+progress step=8 clk=13000000 tile=24,21
+progress step=8 clk=14000000 tile=0,9
+PASS step           8 cycles    14093351
+PASS step           9 cycles    14195770
+progress step=10 clk=15000000 tile=8,5
+PASS step          10 cycles    15878368
+progress step=11 clk=16000000 tile=8,12
+PASS step          11 cycles    16061134
+progress step=12 clk=17000000 tile=0,3
+progress step=12 clk=18000000 tile=0,0
+progress step=12 clk=19000000 tile=8,9
+progress step=12 clk=20000000 tile=0,6
+progress step=12 clk=21000000 tile=8,2
+progress step=12 clk=22000000 tile=8,12
+PASS step          12 cycles    22444812
+progress step=13 clk=23000000 tile=0,11
+progress step=13 clk=24000000 tile=0,3
+progress step=13 clk=25000000 tile=0,9
+progress step=13 clk=26000000 tile=0,1
+progress step=13 clk=27000000 tile=0,7
+progress step=13 clk=28000000 tile=0,0
+PASS step          13 cycles    28871555
+progress step=14 clk=29000000 tile=0,12
+PASS step          14 cycles    29455526
+PASS FULL 15 steps cycles=   29455527
+$finish called at time : 294555490 ns : File "C:/Users/joshr/projects/EE354 Final Project/hardware/testbench/Full416_8x24.sv" Line 34
+run: Time (s): cpu = 00:00:00 ; elapsed = 00:41:32 . Memory (MB): peak = 226.145 ; gain = 0.000
+exit
+INFO: xsimkernel Simulation Memory Usage: 84376 KB (Peak: 84376 KB), Simulation CPU Usage: 2459983 ms
+INFO: [Common 17-206] Exiting xsim at Wed Dec  2 16:18:49 2026...
