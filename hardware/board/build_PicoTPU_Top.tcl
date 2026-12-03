@@ -1,15 +1,20 @@
 set board_dir [file dirname [file normalize [info script]]]
 set hw_dir [file dirname $board_dir]
+set variant 8x8
+if {[llength $argv] > 1} {error "Specify at most one array variant: 8x8, 8x16, or 8x24"}
+if {[llength $argv] == 1} {set variant [lindex $argv 0]}
+if {$variant ni {8x8 8x16 8x24}} {error "Unsupported array variant: $variant"}
+set rtl_dir [file join $hw_dir ${variant}_array rtl]
 set part xc7a100tcsg324-1
-set build [file join $::env(TEMP) ee354_board_build]
-set reports $board_dir/reports
+set build [file join $::env(TEMP) ee354_board_build_$variant]
+set reports [file join $board_dir reports $variant]
 file mkdir $build $reports
 
 create_project -force PicoTPU_Top $build/PicoTPU_Top -part $part
 set_property target_language Verilog [current_project]
 
-add_files [glob [file join $hw_dir rtl *.sv]]
-add_files [glob [file join $hw_dir rtl *.mem]]
+add_files [glob [file join $rtl_dir *.sv]]
+add_files [glob [file join $rtl_dir *.mem]]
 add_files -fileset constrs_1 [list [file join $board_dir PicoTPU_Top.xdc]]
 foreach constraint {read_descriptor_cdc.xdc write_tile_cdc.xdc control_cdc.xdc} {
     set cdc_xdc [file join $board_dir $constraint]
@@ -73,5 +78,6 @@ foreach clk [get_clocks] {
 }
 close $out
 
-file copy -force $build/PicoTPU_Top/PicoTPU_Top.runs/impl_1/PicoTPU_Top.bit $build/PicoTPU_Top.bit
-puts "build_PicoTPU_Top.tcl: bitstream $build/PicoTPU_Top.bit"
+set bitstream [file join [file dirname $rtl_dir] PicoTPU_Top.bit]
+file copy -force [file join $build PicoTPU_Top PicoTPU_Top.runs impl_1 PicoTPU_Top.bit] $bitstream
+puts "build_PicoTPU_Top.tcl: bitstream $bitstream"

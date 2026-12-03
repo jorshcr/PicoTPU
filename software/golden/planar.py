@@ -7,10 +7,10 @@ Memory map (from hardware/rtl/planar_network_<size>.mem, CameraFrameWriter.sv, S
   FRAME     0x0000000  raw camera crop, size x size RGB565, 4 pixels per 8-byte word,
                        pixel i of a word in bits [16i+15:16i] (int_ref.pack_frame)
   MAP_A     0x1000000  network input (written by CameraFrameWriter), then even-step outputs
-  BIASES    0x1400000  8 little-endian int32 per filter group of 8 (32 bytes), layers in order
+  BIASES    0x1400000  little-endian int32 values grouped by array width, layers in order
   MAP_B     0x1800000 (416) / 0x1200000 (256)  odd-step outputs; the final output is here
-  WEIGHTS   0x2000000  per conv layer, per filter group: int_ref.pack_weights words
-                       ((c, ky, kx) order, 8 filters per word), padded to 16 bytes
+  WEIGHTS   0x2000000  per conv layer, per filter group: packed INT8 vectors
+                       ((c, ky, kx) order, one vector across the array columns), padded to 16 bytes
 Feature maps are planar: byte(c, y, x) = base + (c * H + y) * P + x, P = W rounded up to 16.
 Bytes x >= W of a row are padding and are not part of the result.
 Network input: camera_prep(frame) = int_ref.frame_prep(frame, size) on the size x size crop
@@ -29,6 +29,7 @@ little-endian). Segments: weights, biases. The PC uploads each segment to its ad
   python planar.py --self-test                    pack/unpack round trips, both sizes
 """
 import argparse
+import os
 import struct
 import sys
 from pathlib import Path
@@ -40,6 +41,17 @@ import int_ref                                      # noqa: E402
 
 SOFTWARE = Path(__file__).resolve().parents[1]
 HARDWARE = SOFTWARE.parent / 'hardware'
+VARIANT = os.environ.get('PICOTPU_ARRAY', '8x8')
+ARRAY_WIDTHS = {'8x8': 8, '8x16': 16, '8x24': 24}
+if VARIANT not in ARRAY_WIDTHS:
+    raise ValueError(f'Unsupported PICOTPU_ARRAY: {VARIANT!r}')
+FILTERS = ARRAY_WIDTHS[VARIANT]
+
+
+def model_path(size):
+    if VARIANT == '8x8':
+        return MODEL_DIR / f'model_planar_{size}.bin'
+    return MODEL_DIR / f'model_{VARIANT}_{size}.bin'
 MODEL_DIR = SOFTWARE / 'models/tiny-yolov2-int8'
 MAGIC = b'PTPUMDL1'
 FRAME_BASE, MAP_A, BIAS_BASE, WEIGHT_BASE = 0x0, 0x1000000, 0x1400000, 0x2000000
@@ -49,7 +61,7 @@ SIZES = (416, 256)
 
 def table_file(size):
     """The board's layer table for this input size."""
-    return HARDWARE / f'rtl/planar_network_{size}.mem'
+    return HARDWARE / f'{VARIANT}_array/rtl/planar_network_{size}.mem'
 
 
 def pitch(width):
@@ -84,8 +96,18 @@ def camera_prep(frame):
 
 
 def weight_group_bytes(cin, ks):
-    """DDR bytes of one filter group's weights: K_WORDS 8-byte words padded to 16 bytes."""
-    return -(-cin * ks * ks * 8 // 16) * 16
+    """Bytes per filter group, rounded to a MIG beat."""
+    return pitch(cin * ks * ks * FILTERS)
+
+
+def pack_filter_group_data(weights, bias):
+    cout, cin, ky, kx = weights.shape
+    pad = (-cout) % FILTERS
+    padded = np.pad(weights, ((0, pad), (0, 0), (0, 0), (0, 0)))
+    vectors = padded.reshape(-1, FILTERS, cin, ky, kx).transpose(0, 2, 3, 4, 1)
+    groups = vectors.reshape(-1, cin * ky * kx * FILTERS)
+    packed = np.pad(groups, ((0, 0), (0, -groups.shape[1] % 16)))
+    return packed.astype(np.int8).tobytes(), np.pad(bias, (0, pad)).astype('<i4').tobytes()
 
 
 def table_row(step):
@@ -130,13 +152,10 @@ def build(net, size):
             cout, cin, ks, _ = s['w'].shape
             assert cin == c and 0 <= s['shift'] <= 15
             row.update(cout=cout, ks=ks, shift=s['shift'], act=int(s['act']), wt=wt, bi=bi)
-            groups = int_ref.pack_weights(s['w']).astype('<u8').reshape(-(-cout // 8), cin * ks * ks)
-            for g in groups:
-                data = g.tobytes()
-                weights += data + bytes(weight_group_bytes(cin, ks) - len(data))
-            bias = int_ref.pack_bias(s['b']).astype('<u8').tobytes()
+            packed, bias = pack_filter_group_data(s['w'], s['b'])
+            weights += packed
             biases += bias
-            wt += len(groups) * weight_group_bytes(cin, ks)
+            wt += len(packed)
             bi += len(bias)
             c = cout
         rows.append(row)
@@ -184,15 +203,14 @@ def net_from_ddr(read, rows):
         if r['pool']:
             net.append({'type': 'pool', 'stride': r['stride']})
             continue
-        groups = -(-r['cout'] // 8)
-        per = weight_group_bytes(r['cin'], r['ks'])
-        k_bytes = r['cin'] * r['ks'] * r['ks'] * 8
-        data = read(r['wt'], groups * per)
-        words = np.concatenate([np.frombuffer(data[g * per:g * per + k_bytes], '<u8')
-                                for g in range(groups)])
-        net.append({'type': 'conv',
-                    'w': int_ref.unpack_weights(words, r['cout'], r['cin'], r['ks']),
-                    'b': int_ref.unpack_bias(np.frombuffer(read(r['bi'], 32 * groups), '<u8'), r['cout']),
+        groups = -(-r['cout'] // FILTERS)
+        size = groups * weight_group_bytes(r['cin'], r['ks'])
+        vectors = np.frombuffer(read(r['wt'], size), np.int8).reshape(groups, -1)
+        vectors = vectors[:, :FILTERS * r['cin'] * r['ks']**2].reshape(
+            groups, r['cin'], r['ks'], r['ks'], FILTERS)
+        weights = vectors.transpose(0, 4, 1, 2, 3).reshape(-1, r['cin'], r['ks'], r['ks'])
+        net.append({'type': 'conv', 'w': weights[:r['cout']],
+                    'b': np.frombuffer(read(r['bi'], 4 * FILTERS * groups), '<i4')[:r['cout']],
                     'shift': r['shift'], 'act': bool(r['act'])})
     return net
 
@@ -202,7 +220,7 @@ def export(size, out=None, net=None):
     rows, mismatches) where mismatches lists (step, field, ours, rtl)."""
     net = net or int_ref.load_quantized(MODEL_DIR, size)
     rows, weights, biases, _ = build(net, size)
-    out = Path(out or MODEL_DIR / f'model_planar_{size}.bin')
+    out = Path(out or model_path(size))
     write_model(out, size, [(WEIGHT_BASE, weights), (BIAS_BASE, biases)])
     rtl = read_table(table_file(size))
     bad = [(i, 'rows', len(rows), len(rtl))] if len(rows) != len(rtl) else []
@@ -249,7 +267,7 @@ def main():
     """Command line front end."""
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--size', type=int, choices=SIZES, default=416)
-    p.add_argument('--out', help='model image path (default models/tiny-yolov2-int8/model_planar_SIZE.bin)')
+    p.add_argument('--out', help='model image path (default path depends on PICOTPU_ARRAY)')
     p.add_argument('--self-test', action='store_true')
     args = p.parse_args()
     if args.self_test:

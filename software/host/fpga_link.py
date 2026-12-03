@@ -162,10 +162,12 @@ def check_owner(link):
     return s
 
 
-def wait_status(link, test, timeout_s, poll_s=0.005):
+def wait_status(link, test, timeout_s, poll_s=0.005, on_poll=None):
     """Poll STATUS until test(decoded) is true; returns (byte, decoded) or raises LinkError."""
     t0 = time.monotonic()
     while True:
+        if on_poll is not None:
+            on_poll()
         byte = status(link)
         s = decode_status(byte)
         if test(s):

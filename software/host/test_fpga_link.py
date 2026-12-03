@@ -122,7 +122,7 @@ def test_upload_and_output():
 
 def test_model_upload_time():
     """Upload the real model image through the model; wire time matches the estimate."""
-    path = fl.SOFTWARE / 'models/tiny-yolov2-int8/model_planar_416.bin'
+    path = fl.planar.model_path(416)
     if not path.exists():
         print('SKIP model upload: run software/golden/planar.py first')
         return

@@ -1,0 +1,42 @@
+#-----------------------------------------------------------
+# xsim v2024.1 (64-bit)
+# SW Build 5076996 on Wed May 22 18:37:14 MDT 2024
+# IP Build 5075265 on Wed May 22 21:45:21 MDT 2024
+# SharedData Build 5076995 on Wed May 22 18:29:18 MDT 2024
+# Start of session at: Wed Dec  2 01:21:02 2026
+# Process ID: 11308
+# Current directory: C:/Users/joshr/AppData/Local/Temp/ddr-app-ef793ab2-e523-46ec-9aef-a29f4be0b3f3
+# Command line: xsim.exe -mode tcl -source {xsim.dir/network/xsim_script.tcl}
+# Log file: C:/Users/joshr/AppData/Local/Temp/ddr-app-ef793ab2-e523-46ec-9aef-a29f4be0b3f3/xsim.log
+# Journal file: C:/Users/joshr/AppData/Local/Temp/ddr-app-ef793ab2-e523-46ec-9aef-a29f4be0b3f3\xsim.jou
+# Running On        :tsjoshlaptop
+# Platform          :Windows Server 2016 or Windows 10
+# Operating System  :26300
+# Processor Detail  :AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
+# CPU Frequency     :3793 MHz
+# CPU Physical cores:8
+# CPU Logical cores :16
+# Host memory       :16438 MB
+# Swap memory       :17590 MB
+# Total Virtual     :34028 MB
+# Available Virtual :2459 MB
+#-----------------------------------------------------------
+source xsim.dir/network/xsim_script.tcl
+# xsim {network} -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+NET layer=1 clocks=4212908 weight=145 input=407025 output=1599273 rows=2496 tiles=43264
+NET layer=2 clocks=5499509 weight=875 input=1063503 output=800954 rows=13312 tiles=21632
+NET layer=3 clocks=5375000 weight=3216 input=1596397 output=400794 rows=26624 tiles=10816
+NET layer=4 clocks=6515922 weight=12232 input=2813398 output=199219 rows=53248 tiles=5824
+NET layer=5 clocks=8983368 weight=47749 input=4918901 output=107981 rows=106496 tiles=3328
+NET layer=6 clocks=13368366 weight=188582 input=9224252 output=84235 rows=212992 tiles=1664
+NET layer=7 clocks=53181633 weight=749301 input=36883451 output=138576 rows=851968 tiles=3328
+NET layer=8 clocks=53071008 weight=746798 input=36881471 output=69874 rows=851968 tiles=1664
+NET layer=9 clocks=16409552 weight=36807 input=15564491 output=57997 rows=359424 tiles=1404
+PASS whole network reads=3828540 writes=403754 refreshes=213859
+$finish called at time : 1666173530 ns : File "C:/Users/joshr/OneDrive/Documents/ChatGPT/EE354 Final Project/reports/ddr-network/network_ddr_tb.sv" Line 135
+run: Time (s): cpu = 00:00:00 ; elapsed = 00:09:01 . Memory (MB): peak = 223.617 ; gain = 0.000
+exit
+INFO: xsimkernel Simulation Memory Usage: 13604 KB (Peak: 13604 KB), Simulation CPU Usage: 534093 ms
+INFO: [Common 17-206] Exiting xsim at Wed Dec  2 01:30:07 2026...

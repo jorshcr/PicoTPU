@@ -11,8 +11,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import demo
-import fpga_link as fl
+from host import fpga_link as fl
 
 HERE = Path(__file__).resolve().parent
 IMAGE = fl.SOFTWARE / 'models/coco-val2017-fixed100/images/000000005529.jpg'
@@ -23,7 +24,7 @@ def model_file(size):
     """The exported model image, generated if missing."""
     path = demo.model_path(size)
     if not path.exists():
-        demo.planar.export(size)
+        demo.planar.export(size, out=path)
     return path
 
 
@@ -93,13 +94,13 @@ def test_failures():
 def test_cli():
     """upload --fast, run --check and offline through the command line with --loopback-sim."""
     with tempfile.TemporaryDirectory() as d:
-        r = subprocess.run([sys.executable, str(HERE / 'demo.py'), '--loopback-sim', 'upload', '--fast'],
+        r = subprocess.run([sys.executable, str(HERE.parent / 'demo.py'), '--loopback-sim', 'upload', '--fast'],
                            capture_output=True, text=True)
         assert r.returncode == 0 and 'model_ready' in r.stdout, r.stdout + r.stderr
-        r = subprocess.run([sys.executable, str(HERE / 'demo.py'), '--loopback-sim', 'run', '--check',
+        r = subprocess.run([sys.executable, str(HERE.parent / 'demo.py'), '--loopback-sim', 'run', '--check',
                             '--no-show', '--out', d], capture_output=True, text=True)
         assert r.returncode == 0 and 'MATCH' in r.stdout, r.stdout + r.stderr
-        r = subprocess.run([sys.executable, str(HERE / 'demo.py'), 'offline', '--out', d],
+        r = subprocess.run([sys.executable, str(HERE.parent / 'demo.py'), 'offline', '--out', d],
                            capture_output=True, text=True)
         assert r.returncode == 0 and r.stdout.strip() == 'MATCH', r.stdout + r.stderr
     print('PASS cli: upload --fast, run --check, offline with --loopback-sim')
