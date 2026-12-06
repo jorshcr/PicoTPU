@@ -1,0 +1,16 @@
+PASS step           0 cycles     2788043
+PASS step           1 cycles     4119291
+PASS step           2 cycles     6447864
+PASS step           3 cycles     7113495
+PASS step           4 cycles     8550524
+PASS step           5 cycles     8898708
+PASS step           6 cycles    10079352
+PASS step           7 cycles    10273934
+PASS step           8 cycles    11243487
+PASS step           9 cycles    11345906
+PASS step          10 cycles    12326916
+PASS step          11 cycles    12509686
+PASS step          12 cycles    16230743
+PASS step          13 cycles    19978723
+PASS step          14 cycles    20407278
+PASS FULL 15 steps cycles=   20407279
