@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="154" viewBox="0 0 680 154"
+     role="img" aria-labelledby="title desc">
+  <title id="title">PicoTPU DDR2 byte ranges</title>
+  <desc id="desc">Inclusive occupied byte ranges for the 416 by 416, 8 by 24 build,
+    using each feature map's maximum footprint. Camera frame 0x0000000 to 0x00547FF,
+    feature map A 0x1000000 to 0x10A8FFF, biases 0x1400000 to 0x1402FFF,
+    feature map B 0x1800000 to 0x1AA3FFF, and weights 0x2000000 to 0x2AF168F.</desc>
+  <style>
+    text { font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1a1a1a; }
+    .title { font-size: 18px; font-weight: 600; }
+    .profile { fill: #515151; }
+    .label { font-weight: 600; }
+    .address { font-family: "Cascadia Mono", Consolas, monospace; }
+    .region { fill: #fff; stroke: #1a1a1a; }
+    .activation { fill: #e6f1fb; stroke: #185fa5; }
+  </style>
+
+  <rect width="680" height="154" fill="#fff"/>
+  <rect x="20" y="14" width="640" height="126" rx="2" class="region"/>
+  <text x="38" y="42" class="title">DDR2 byte ranges</text>
+  <text x="642" y="42" text-anchor="end" class="profile">416 × 416 · 8 × 24</text>
+
+  <g text-anchor="middle">
+    <rect x="38" y="56" width="116" height="68" rx="2" class="region"/>
+    <text x="96" y="77" class="label">Camera frame</text>
+    <text x="96" y="97" class="address">0x0000000</text>
+    <text x="96" y="114" class="address">– 0x00547FF</text>
+  </g>
+  <g text-anchor="middle">
+    <rect x="160" y="56" width="116" height="68" rx="2" class="activation"/>
+    <text x="218" y="77" class="label">Feature map A</text>
+    <text x="218" y="97" class="address">0x1000000</text>
+    <text x="218" y="114" class="address">– 0x10A8FFF</text>
+  </g>
+  <g text-anchor="middle">
+    <rect x="282" y="56" width="116" height="68" rx="2" class="region"/>
+    <text x="340" y="77" class="label">Biases</text>
+    <text x="340" y="97" class="address">0x1400000</text>
+    <text x="340" y="114" class="address">– 0x1402FFF</text>
+  </g>
+  <g text-anchor="middle">
+    <rect x="404" y="56" width="116" height="68" rx="2" class="activation"/>
+    <text x="462" y="77" class="label">Feature map B</text>
+    <text x="462" y="97" class="address">0x1800000</text>
+    <text x="462" y="114" class="address">– 0x1AA3FFF</text>
+  </g>
+  <g text-anchor="middle">
+    <rect x="526" y="56" width="116" height="68" rx="2" class="region"/>
+    <text x="584" y="77" class="label">Weights</text>
+    <text x="584" y="97" class="address">0x2000000</text>
+    <text x="584" y="114" class="address">– 0x2AF168F</text>
+  </g>
+</svg>
